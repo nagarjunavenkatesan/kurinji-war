@@ -157,7 +157,7 @@ namespace KurinijiWar.Core
     /// </summary>
     public static class GameConfig
     {
-        public const string AppName = "KURINIJI WAR";
+        public const string AppName = "KURINJI WAR";
         public const string AppTagline = "TACTICAL AR LASER TAG";
         public const string AppVersion = "1.0.0";
         public const int MaxPlayersFFA = 4;

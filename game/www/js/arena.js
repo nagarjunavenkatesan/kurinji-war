@@ -361,7 +361,7 @@
     flat(new THREE.RingGeometry(12.6, 12.72, 64), laneMatA, 0, 0.025, 0);
 
     // arena banner signs
-    const signA = signTexture('KURINIJI WAR', 'SECTOR 07  //  DECENTRALIZED ARENA  //  MAX 10');
+    const signA = signTexture('KURINJI WAR', 'SECTOR 07  //  DECENTRALIZED ARENA  //  MAX 10');
     const signMatA = new THREE.MeshBasicMaterial({ map: signA, transparent: true, toneMapped: false });
     const s1 = flat(new THREE.PlaneGeometry(14, 3.5), signMatA, 0, 3.1, -29.93, 0);
     const s2 = flat(new THREE.PlaneGeometry(14, 3.5), signMatA, 0, 3.1, 29.93, 0);

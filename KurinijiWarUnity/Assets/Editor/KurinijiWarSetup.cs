@@ -11,7 +11,7 @@ namespace KurinijiWar.EditorTools
     {
         private const string MainScenePath = "Assets/Scenes/Main.unity";
 
-        [MenuItem("Kuriniji War/1. Generate Clean Main Scene")]
+        [MenuItem("Kurinji War/1. Generate Clean Main Scene")]
         public static void GenerateMainScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -29,11 +29,11 @@ namespace KurinijiWar.EditorTools
             Debug.Log("[KurinijiWar] Main scene generated and registered in Build Settings: " + MainScenePath);
         }
 
-        [MenuItem("Kuriniji War/2. Setup Android & Project Settings")]
+        [MenuItem("Kurinji War/2. Setup Android & Project Settings")]
         public static void SetupAndroidSettings()
         {
             PlayerSettings.companyName = "Kuriniji Studio";
-            PlayerSettings.productName = "Kuriniji War";
+            PlayerSettings.productName = "Kurinji War";
             PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
@@ -64,7 +64,7 @@ namespace KurinijiWar.EditorTools
             Debug.Log("[KurinijiWar] Android & Project settings applied successfully!");
         }
 
-        [MenuItem("Kuriniji War/3. Build Android APK")]
+        [MenuItem("Kurinji War/3. Build Android APK")]
         public static void BuildAndroidApk()
         {
             SetupAndroidSettings();
