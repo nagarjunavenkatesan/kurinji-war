@@ -1,18 +1,132 @@
-# Kurinji War — AR Laser Tag (Android APK)
+<div align="center">
 
-**Download & Install:** Click **`KurinijiWar-Game-1.0.0.apk`** right above (`7.77 MB`, signed v1+v2+v3) and install on Android.
+![Kurinji War Hero Banner](images/banner.jpg)
 
+# KURINJI WAR — AR Laser Tag Combat
+
+**Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
+
+[![Android APK](https://img.shields.io/badge/Android-APK%20v1.0.0-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](KurinijiWar-Game-1.0.0.apk)
+[![Size](https://img.shields.io/badge/Size-7.77%20MB-FFB347?style=for-the-badge)](#download--install)
+[![Multiplayer](https://img.shields.io/badge/P2P%20Mesh-No%20Server-22C55E?style=for-the-badge)](#decentralized-p2p-lan-mesh)
+[![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
+
+</div>
+
+---
+
+## Download & Install
+
+**[Download KurinjiWar-Game-1.0.0.apk](KurinijiWar-Game-1.0.0.apk)** (`7.77 MB` · Signed APK v1/v2/v3 · Android 7.0+)
+
+### Install on Android Phone
+1. Tap **`KurinjiWar-Game-1.0.0.apk`** in this repository and press **Download**.
+2. Open the downloaded file on your phone (enable *Install unknown apps* if prompted).
+3. Grant **Camera** and **Location** permissions when asked for rear-camera AR and 50 m nearby discovery.
+
+Or install via ADB:
 ```powershell
 adb install -r KurinijiWar-Game-1.0.0.apk
 ```
 
-## Features
-- **AR Tag Friends (Rear Camera)** — Live rear-camera optical target-lock & strict no-wallhack hiding (hidden players behind walls cannot be seen or hit), team-color **Beacon**, encrypted P2P LAN hit sync.
-- **AR Drones Mode** — Solo wave combat vs Scout, Shield, Bomber drones & **Apex Boss** waves.
-- **Virtual Arena Mode** — 3D tactical arena with joystick, bots, and online multiplayer.
-- **6 Realistic 3D Weapons** — Pulse Pistol, Vector Rifle, Arc SMG, Scatter Shotgun, Longshot Sniper & Siege Launcher with PBR surface textures, volumetric muzzle flash, dynamic barrel lighting, ejecting brass casings, muzzle smoke, and layered ballistic SFX.
-- **Tactical Controls & Power-Ups** — Large **FIRE** trigger, **AIM / SCOPE**, **VENT / RELOAD**, **JUMP**, quick gun swap bar, **Cooldown Device (`COOL`)**, **Flash Bang (`FLASH`)**, **Recenter**, and **`MOVE ON / WALK AR`** toggle.
-- **Guest Player Login & Private Rooms** — 1-tap guest login, **50 meter** nearby scan radius, hostless encrypted P2P room codes (**Create Room / Join Room**).
+---
 
-## Complete Source Code
-The full project source code (Android WebView + Three.js engine, Unity Engine project `KurinijiWarUnity/`, standalone `p2p-mesh/` prototype, docs, and test suites) is stored on the **`source`** branch.
+## Game Preview
+
+<div align="center">
+  <img src="images/ar-gameplay.jpg" alt="Kurinji War AR Tag Concept Preview" width="76%" />
+  <img src="images/logo.png" alt="Kurinji War App Icon" width="21%" />
+</div>
+
+> *Concept art illustrating real-world rear-camera AR laser tag gameplay alongside the official Kurinji War app icon.*
+
+---
+
+## Game Modes
+
+| Mode | Players | How It Plays |
+|---|---|---|
+| **AR Tag Friends** | 1–10 (Real World) | Live **rear-camera viewfinder** with optical target lock (motion silhouette + phone/team-color beacon). **Strict no-wallhack hiding:** friends behind walls or cover are never shown and cannot be hit. Broadcasts encrypted P2P tag hits straight to friends' phones. |
+| **AR Drones** | Solo | Close-to-mid-range **3D tactical drones** (`4.2 m – 7.1 m` around you in your real space) with Scout, Shield, Bomber variants and every 3rd wave an **APEX BOSS**. |
+| **Virtual Arena** | 1–10 (Online / Bots) | Full 3D tactical arena with cover barriers, AI bot opponents, virtual movement joystick, jump, and instant respawns. |
+
+---
+
+## Realistic 3D Arsenal (6 Weapons)
+
+All 6 weapons are available in every match and can be switched on the fly from the bottom weapon bar or the **`⇄ GUN`** button. Each model uses procedural PBR surface textures (brushed anodized titanium, carbon-fiber weave, stippled rubber grip, brass chamber), studio 4-point lighting, holographic reflex sights, tactical laser pointers, 6-point star muzzle flashes, dynamic barrel flash lighting, ejecting brass shell casings, muzzle smoke puffs, and layered ballistic WebAudio SFX.
+
+| Weapon | Class | Mode | DMG | Headshot | RPM | Mag | Range |
+|---|---|---|---:|---:|---:|---:|---:|
+| **Pulse Pistol** | Sidearm | Semi | 26 | 1.8× | 360 | 12 | 65 m |
+| **Vector Rifle** | Assault Rifle | Auto | 19 | 1.6× | 640 | 30 | 95 m |
+| **Arc SMG** | Submachine Gun | Auto | 12 | 1.45× | 880 | 40 | 48 m |
+| **Scatter Shotgun** | Shotgun | Semi | 11 × 8 | 1.25× | 82 | 6 | 30 m |
+| **Longshot Sniper** | Sniper Rifle | Semi | 88 | 2.1× | 44 | 5 | 200 m |
+| **Siege Launcher** | Rocket Launcher | Semi | 72 + Splash | 1.0× | 48 | 4 | 120 m |
+
+---
+
+## Controls & Tactical Power-Ups
+
+| Control | Function |
+|---|---|
+| **`FIRE`** *(large red button)* | Fire blaster (hold for full-auto weapons) |
+| **`AIM`** | Aim down sights / Sniper scope zoom |
+| **`VENT`** | Reload / vent weapon |
+| **`⇄ GUN`** & Bottom Bar | Cycle or jump directly to any of the 6 weapons |
+| **`JUMP`** | Jump in Virtual Arena |
+| **`COOL`** *(Cooldown Device)* | Instantly reset blaster heat to `0%` and refill magazine |
+| **`FLASH`** *(Flash Bang)* | Emit stun flash pulse that blinds nearby AR drones for `4.5 s` |
+| **`BEACON ON/OFF`** | Lights a glowing team-color edge frame on your phone so friends' rear cameras lock onto you faster in AR Tag Friends mode |
+| **`⌖ RECENTER`** | Recenter AR camera heading |
+| **`MOVE ON / WALK AR`** | Toggle between thumbstick movement and pure physical walk-around AR |
+
+**HUD Indicators:** Vertical HP & Ammo segmented gauges, live blaster Heat %, dynamic crosshair with red target-lock brackets, hitmarker X (gold on headshots/kills), floating damage popups (`-26`, `CRIT -47`, `ELIM`), killfeed pills, hurt vignette, and 360° off-screen arrows (AR Drones mode).
+
+---
+
+## Guest Login & Private Rooms
+
+- **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (auto-generates `Guest_XXXX` + unique peer ID) — no account or password required. Switch guest profiles anytime from Home via **`⇄ GUEST`**.
+- **50 Meter Nearby Discovery:** Scans for nearby players within a configurable **`5 m – 50 m`** radius (default **`50 m`**).
+- **Create Room / Join Room:** Host creates a private room code and shares it with friends. Join auto-uppercases room codes, displays live LAN mesh status and port, and auto-starts when everyone readies up (up to 10 players per room).
+
+---
+
+## Decentralized P2P LAN Mesh
+
+- **No central server / no host:** Every phone is an equal peer connected over encrypted UDP multicast (`239.255.77.88:42421`).
+- **Room-code encryption:** 4–8 character room code derives a 256-bit room key (AES-256-GCM authenticated encryption in the Node/Java mesh; isolated per room).
+- **Victim-authoritative damage:** Shooters send hit counts (`w` / `weapon`, `bodyHits`, `headHits`, `splashDist`); the target validates damage against the shared weapon table and broadcasts updated HP immediately.
+
+---
+
+## Honest Technical Notes
+
+- In **AR Tag Friends** mode, detection runs completely offline on the rear camera video (`128×96` offscreen canvas at ~19 Hz) combining camera-compensated motion silhouettes and bright phone/team-color beacon highlights. Because standard phone RGB cameras lack depth/LiDAR sensors, turning **`BEACON ON`** (or wearing a vivid team color) makes locking onto stationary friends far more reliable.
+- Same Wi-Fi network or mobile hotspot is required for LAN multicast peer discovery.
+
+---
+
+## Automated Verification
+
+| Suite | Result | What It Verifies |
+|---|---|---|
+| `logic.test.js` | **10 / 10 PASS** | Weapons, room codes, 10-player roster cap, haversine distance, damage caps, scores, spawns |
+| `combat_hp.test.js` | **6 / 6 PASS** | `MatchNet` hit→HP decrease regression (`w` key), all 6 weapons killing at `0` HP, headshots, rocket splash, `AR TAG` hit delivery, blank wall hidden / beacon lock / zero ghost lock |
+| `room_50m.test.js` | **2 / 2 PASS** | `50 m` nearby filter (`28 m` in / `85 m` & `1 km` out), Create Room → Guest Join → roster sync → match start |
+| `net.test.js` | **6 / 6 PASS** | 11-peer cap, all-ready start, coordinator rules, poses/shots/hits/deaths/respawns |
+
+---
+
+## Repository Structure
+
+| Branch | Contents |
+|---|---|
+| **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`**, preview images, and documentation |
+| **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + tests + build script), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
+
+<div align="center">
+  <sub>Built for fast, local, real-world AR laser tag with friends.</sub>
+</div>
