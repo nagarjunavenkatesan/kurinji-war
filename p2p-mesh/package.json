@@ -1,0 +1,15 @@
+{
+  "name": "kuriniji-war-p2p-mesh",
+  "version": "1.0.0",
+  "description": "Decentralized peer-to-peer mesh multiplayer prototype for Kuriniji War (Light Wars AR). Zero dependencies, Node.js built-ins only.",
+  "main": "mesh.js",
+  "scripts": {
+    "test": "node test.js",
+    "demo": "node demo.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

@@ -1,0 +1,631 @@
+/*
+ * Kuriniji War — KWUI namespace
+ * Handles: identity, transport, nearby scan, home screen, armory, settings,
+ * join modal, lobby UI/actions.  Match lifecycle lives in app.js.
+ */
+(function (root) {
+  'use strict';
+  const S  = root.KWShared;
+  const KWNet = root.KWNet;
+
+  // ------------------------------------------------------------------ helpers
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+
+  // ------------------------------------------------------------------ state
+  const MAX_RADIUS_M = 50;
+  const state = {
+    identity : { id:'', name:'', color:'', weapon:'', isGuest: true },
+    radiusKm : 0.05, // 50 meters maximum nearby check
+    screen   : 'login',
+    transport: null,
+    native   : false,
+    loc      : null,
+    locStatus: '',
+    scanning : false,
+    peers    : [],
+    nearbyTimer: null,
+    lobby    : null,
+    lobbySnap: null,
+    openModal: null,
+    pendingSeed: null,   // {host, port} from Join modal
+  };
+
+  // ------------------------------------------------------------------ audio (created by app.js, exposed here)
+  let sound = null;
+  function ensureAudio() {
+    if (sound && sound.ctx) return;
+    if (sound) { try { sound.init(); } catch(e){ /* ignore */ } }
+  }
+  document.addEventListener('pointerdown', ensureAudio, { once:true, passive:true });
+  document.addEventListener('keydown',     ensureAudio, { once:true, passive:true });
+
+  // ------------------------------------------------------------------ identity & guest login
+  function randomGuestName() {
+    return 'Guest_' + Math.floor(1000 + Math.random() * 9000);
+  }
+
+  function loadIdentity() {
+    try {
+      let id = localStorage.getItem('kw_id');
+      if (!id || id.length < 4) { id = S.randomId(); localStorage.setItem('kw_id', id); }
+      const name  = localStorage.getItem('kw_name')   || randomGuestName();
+      const color = localStorage.getItem('kw_color')  || S.PLAYER_COLORS[Math.floor(Math.random()*S.PLAYER_COLORS.length)];
+      const weapon= localStorage.getItem('kw_weapon') || S.DEFAULT_WEAPON;
+      const r     = parseFloat(localStorage.getItem('kw_radius'));
+      // Enforce 50 meter cap (0.05 km) even for older saved values!
+      state.radiusKm = (isFinite(r) && r >= 0.005 && r <= 0.05) ? r : 0.05;
+      state.identity = { id, name: S.sanitizeName(name), color, weapon, isGuest: true };
+    } catch(e){ state.identity = { id: S.randomId(), name: randomGuestName(), color: S.PLAYER_COLORS[0], weapon: S.DEFAULT_WEAPON, isGuest: true }; }
+  }
+
+  function saveIdentity() {
+    try {
+      const id = state.identity;
+      localStorage.setItem('kw_id',     id.id);
+      localStorage.setItem('kw_name',   id.name);
+      localStorage.setItem('kw_color',  id.color);
+      localStorage.setItem('kw_weapon', id.weapon);
+      localStorage.setItem('kw_radius', String(state.radiusKm));
+    } catch(e){ /* ignore */ }
+  }
+
+  function renderLogin() {
+    const inp = $('login-name');
+    if (inp && !inp.value) inp.value = state.identity.name || randomGuestName();
+    const sw = $('login-swatches');
+    if (sw) {
+      sw.innerHTML = S.PLAYER_COLORS.map(function(c){
+        return '<span class="color-swatch' + (c === state.identity.color ? ' selected' : '') + '" style="background:' + c + '" onclick="KWUI.pickLoginColor(\'' + c + '\')"></span>';
+      }).join('');
+    }
+  }
+
+  function pickLoginColor(c) {
+    state.identity.color = c;
+    saveIdentity();
+    renderLogin();
+  }
+
+  function loginAsGuest(useInput) {
+    const inp = $('login-name');
+    const typed = (useInput && inp && inp.value.trim()) ? inp.value.trim() : '';
+    const finalName = typed ? S.sanitizeName(typed) : randomGuestName();
+    if (!useInput) state.identity.id = S.randomId();
+    state.identity.name = finalName;
+    state.identity.isGuest = true;
+    saveIdentity();
+    try { localStorage.setItem('kw_logged_in', '1'); } catch(e){}
+    if (inp) inp.value = finalName;
+    const hInp = $('input-name'); if (hInp) hInp.value = finalName;
+    showToast('Signed in as ' + finalName, 1600);
+    setScreen('home');
+  }
+
+  function switchGuest() {
+    if (state.lobby) { state.lobby.leave(); state.lobby = null; }
+    state.lobbySnap = null;
+    try { localStorage.removeItem('kw_logged_in'); } catch(e){}
+    setScreen('login');
+  }
+
+  function setRadiusMeters(m) {
+    const clamped = clamp(Math.round(Number(m) || MAX_RADIUS_M), 5, MAX_RADIUS_M);
+    state.radiusKm = clamped / 1000;
+    const lbl = $('radius-val'); if (lbl) lbl.textContent = clamped + ' m';
+    const sl = $('radius-slider'); if (sl) sl.value = String(clamped);
+    saveIdentity();
+    refreshNearby();
+  }
+
+  // ------------------------------------------------------------------ transport init
+  function initTransport() {
+    if (state.transport) return state.transport;
+    if (KWNet.detectNative()) {
+      state.native = true;
+      const bridge = window.KurinijiBridge || window.KurinijiNative;
+      state.transport = new KWNet.AndroidTransport(bridge);
+    } else {
+      state.native = false;
+      state.transport = new KWNet.SimTransport({ demo: true });
+    }
+    state.transport.on(onTransportEvent);
+    return state.transport;
+  }
+
+  function onTransportEvent(evt) {
+    if (!evt || !evt.type) return;
+    switch (evt.type) {
+      case 'location_update':
+        state.loc = { lat: evt.lat, lon: evt.lon, acc: evt.acc, ts: evt.ts };
+        state.locStatus = 'ok';
+        if (state.scanning) pushPresence();
+        renderNearbyList();
+        break;
+      case 'location_problem':
+        state.locStatus = evt.reason || 'unavailable';
+        renderNearbyList();
+        break;
+      case 'location_permission':
+        if (evt.granted) state.transport.getLocation();
+        break;
+      case 'listening':
+        if (state.lobbySnap && state.scanning) {
+          pushPresence({ room: state.lobbySnap.room || '', count: state.lobbySnap.roster ? state.lobbySnap.roster.length : 1, port: evt.port || 0 });
+        }
+        renderLobby(state.lobbySnap);
+        break;
+      case 'nearby_warning':
+      case 'warning':
+        console.warn('[KWUI]', evt.message || evt.type);
+        break;
+      default:
+        // lobby/match events forwarded via hooks
+        if (hooks.onTransportEvent) hooks.onTransportEvent(evt);
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ nearby
+  function startScan() {
+    if (state.scanning) return;
+    state.scanning = true;
+    const t = state.transport;
+    t.startNearby(state.identity.id);
+    if (!t.hasLocationPermission()) t.requestLocationPermission();
+    else t.getLocation();
+    pushPresence();
+    state.nearbyTimer = setInterval(function(){
+      refreshNearby();
+      pushPresence();
+    }, 2500);
+  }
+
+  function stopScan() {
+    if (!state.scanning) return;
+    state.scanning = false;
+    clearInterval(state.nearbyTimer);
+    state.nearbyTimer = null;
+    if (state.transport) state.transport.stopNearby();
+  }
+
+  function refreshNearby() {
+    if (!state.transport || !state.scanning) return;
+    const raw = state.transport.getNearbyPeers() || [];
+    state.peers = raw.filter(function(p){ return p && p.id && p.id !== state.identity.id; });
+    renderNearbyList();
+  }
+
+  function pushPresence(extra) {
+    const id = state.identity;
+    const loc = state.loc;
+    const obj = Object.assign({
+      name : id.name,
+      color: id.color,
+      room : '',
+      count: 1,
+      port : 0,
+      lat  : (loc && loc.lat) ? loc.lat : 0,
+      lon  : (loc && loc.lon) ? loc.lon : 0,
+      acc  : (loc && loc.acc) ? loc.acc : 0
+    }, extra || {});
+    if (state.transport) state.transport.updatePresence(obj);
+  }
+
+  function renderNearbyList() {
+    const el = $('nearby-list');
+    if (!el) return;
+    if (!state.scanning) { el.innerHTML = '<p class="dim">Scan stopped.</p>'; return; }
+    const { located, unlocated } = S.filterNearby(state.peers, state.loc, state.radiusKm);
+    const all = located.concat(unlocated);
+    if (!all.length) {
+      el.innerHTML = '<p class="dim">Scanning within ' + Math.round(state.radiusKm * 1000) + ' m…</p>';
+      return;
+    }
+    el.innerHTML = all.map(function(p){
+      const dist = p.distanceKm != null ? S.formatDistance(p.distanceKm) : 'LAN';
+      const full = (p.count || 0) >= S.MAX_PLAYERS;
+      const empty = !p.room || p.room === '';
+      const disabled = full || empty;
+      return '<div class="peer-row">'
+        + '<span class="peer-dot" style="background:' + esc(p.color||'#999') + '"></span>'
+        + '<span class="peer-name">' + esc(p.name||'?') + '</span>'
+        + '<span class="peer-dist dim">' + dist + '</span>'
+        + '<span class="peer-room dim">' + (p.room ? esc(p.room) : '—') + '</span>'
+        + '<button class="btn-sm" ' + (disabled?'disabled':'')
+        + ' onclick="KWUI.joinPeer(\'' + esc(p.id) + '\')">'
+        + (full ? '10/10' : empty ? 'No room' : 'JOIN') + '</button>'
+        + '</div>';
+    }).join('');
+  }
+
+  // ------------------------------------------------------------------ screens (strict isolation — fixes Home/HUD overlap!)
+  function setScreen(name) {
+    state.screen = name;
+    document.querySelectorAll('.screen').forEach(function(el){
+      el.style.display = el.id === 'screen-' + name ? '' : 'none';
+    });
+    // Guarantee Match HUD & overlays NEVER bleed over Home / Login / Lobby / Results!
+    const hud = $('hud');
+    if (hud && name !== 'match') {
+      hud.style.display = 'none';
+      ['ar-target-box', 'ar-cam-status', 'ar-beacon-frame', 'ar-radar-left', 'ar-radar-right',
+       'pause-overlay', 'respawn-overlay', 'scoreboard-overlay', 'countdown-overlay', 'sniper-scope'].forEach(function(id){
+        const o = $(id); if (o) o.style.display = 'none';
+      });
+    }
+    if (name === 'login') {
+      renderLogin();
+    } else if (name === 'home') {
+      startScan();
+      renderHome();
+    }
+  }
+
+  // ------------------------------------------------------------------ home
+  function renderHome() {
+    const id = state.identity;
+    const inp = $('input-name');
+    if (inp) inp.value = id.name;
+    const rm = Math.round(state.radiusKm * 1000);
+    const rv = $('radius-val'); if (rv) rv.textContent = rm + ' m';
+    const rs = $('radius-slider'); if (rs) rs.value = String(rm);
+    // color swatches
+    const sw = $('color-swatches');
+    if (sw) {
+      sw.innerHTML = S.PLAYER_COLORS.map(function(c){
+        return '<span class="color-swatch' + (c===id.color?' selected':'') + '" style="background:' + c + '" onclick="KWUI.pickColor(\'' + c + '\')"></span>';
+      }).join('');
+    }
+    // loadout strip
+    renderLoadoutStrip('home-loadout');
+  }
+
+  function renderLoadoutStrip(containerId) {
+    const el = $(containerId);
+    if (!el) return;
+    const cur = state.identity.weapon;
+    el.innerHTML = S.WEAPON_ORDER.map(function(id){
+      const w = S.WEAPON_MAP[id];
+      return '<button class="wep-chip' + (id===cur?' active':'') + '" style="--wc:' + w.color + '" onclick="KWUI.quickEquip(\'' + id + '\')">' + esc(w.name.split(' ')[0]) + '</button>';
+    }).join('');
+  }
+
+  // ------------------------------------------------------------------ armory modal
+  function renderArmory() {
+    const el = $('armory-list');
+    if (!el) return;
+    const cur = state.identity.weapon;
+    el.innerHTML = S.WEAPON_ORDER.map(function(id){
+      const w = S.WEAPON_MAP[id];
+      function bar(k){ return '<div class="stat-bar"><span>' + k + '</span><div class="bar-track"><div class="bar-fill" style="width:' + w.bars[k] + '%;background:' + w.color + '"></div></div></div>'; }
+      return '<div class="armory-card' + (id===cur?' equipped':'') + '" onclick="KWUI.equipWeapon(\'' + id + '\')">'
+        + '<div class="armory-name" style="color:' + w.color + '">' + esc(w.name) + '</div>'
+        + '<div class="armory-cls dim">' + esc(w.cls) + '</div>'
+        + '<div class="armory-desc dim">' + esc(w.desc) + '</div>'
+        + Object.keys(w.bars).map(bar).join('')
+        + '<button class="btn-equip' + (id===cur?' btn-primary':'') + '" onclick="event.stopPropagation();KWUI.equipWeapon(\'' + id + '\')">'
+        + (id===cur ? '✓ EQUIPPED' : 'EQUIP') + '</button>'
+        + '</div>';
+    }).join('');
+  }
+
+  // ------------------------------------------------------------------ settings modal
+  function renderSettings() {
+    const el = $('settings-body');
+    if (!el) return;
+    const info = state.transport ? state.transport.getDeviceInfo() : {};
+    const muted = !!sound && !!sound.muted;
+    el.innerHTML = '<label class="row-setting"><span>Sound</span>'
+      + '<button class="btn-sm" onclick="KWUI.toggleMute()">' + (muted?'Unmute':'Mute') + '</button></label>'
+      + '<label class="row-setting"><span>Sensitivity</span>'
+      + '<input type="range" id="sens-slider" min="0.3" max="2.5" step="0.05" value="1.0" oninput="KWUI.onSensChange(this.value)"></label>'
+      + '<div class="dim small">Platform: ' + esc(info.platform||'browser') + ' v' + esc(info.app||S.APP_VERSION) + '</div>';
+    // apply current sens from engine if available
+    if (hooks.getEngineSens) {
+      const sl = $('sens-slider');
+      if (sl) sl.value = hooks.getEngineSens();
+    }
+  }
+
+  // ------------------------------------------------------------------ join modal
+  function openJoinModal() {
+    openModal('modal-join');
+    const inp = $('join-code');
+    if (inp) { inp.value = ''; inp.focus(); }
+  }
+
+  // ------------------------------------------------------------------ lobby
+  function createLobby(room, seedHost, seedPort) {
+    if (state.lobby) { state.lobby.leave(); state.lobby = null; }
+    const t = initTransport();
+    const id = state.identity;
+    const lobby = new KWNet.Lobby({
+      transport: t,
+      identity : { id: id.id, name: id.name, color: id.color, weapon: id.weapon },
+      onUpdate : onLobbyUpdate,
+      onStart  : onLobbyStart,
+      onNotice : onLobbyNotice
+    });
+    state.lobby = lobby;
+    lobby.start(room);
+    // push presence with room info
+    pushPresence({ room: room, count: 1, port: 0 });
+    if (seedHost && seedPort) {
+      setTimeout(function(){ t.addSeed(seedHost, seedPort); }, 150);
+    }
+    setScreen('lobby');
+  }
+
+  function onLobbyUpdate(snap) {
+    state.lobbySnap = snap;
+    renderLobby(snap);
+    // update presence with live count/port
+    if (state.scanning) {
+      pushPresence({ room: snap.room || '', count: snap.roster ? snap.roster.length : 1, port: snap.port || 0 });
+    }
+  }
+
+  function onLobbyStart(info) {
+    if (hooks.onLobbyStart) hooks.onLobbyStart(info);
+  }
+
+  function onLobbyNotice(msg) {
+    showToast(msg, 2200);
+  }
+
+  function renderLobby(snap) {
+    if (!snap) return;
+    const rEl = $('lobby-roster');
+    const me = state.identity;
+    if (rEl) {
+      const slots = Array.from({ length: S.MAX_PLAYERS });
+      const roster = snap.roster || [];
+      rEl.innerHTML = roster.map(function(p, i){
+        const isSelf = p.id === me.id;
+        const isCoord = p.id === snap.coordinator;
+        const w = S.WEAPON_MAP[p.weapon] || S.WEAPON_MAP.rifle;
+        return '<div class="lobby-slot' + (isSelf?' self':'') + '">'
+          + '<span class="slot-dot" style="background:' + esc(p.color||'#888') + '"></span>'
+          + '<span class="slot-name">' + esc(p.name||'?') + (isSelf?' <em>YOU</em>':'') + (isCoord?' 👑':'') + '</span>'
+          + '<span class="slot-wep dim" style="color:' + esc(w.color) + '">' + esc(w.name.split(' ')[0]) + '</span>'
+          + '<span class="slot-ready ' + (p.ready?'ready':'waiting') + '">' + (p.ready?'✓':'…') + '</span>'
+          + '</div>';
+      }).join('')
+      + (snap.waiting && snap.waiting.length ? '<div class="lobby-waiting dim">+' + snap.waiting.length + ' waiting (room full)</div>' : '');
+    }
+
+    // room code
+    const rcEl = $('lobby-room-code');
+    if (rcEl) rcEl.textContent = snap.room || '';
+
+    // status
+    const stEl = $('lobby-status');
+    if (stEl) {
+      let txt = '';
+      if (snap.pendingStart) txt = 'Starting in ' + Math.ceil(Math.max(0, snap.pendingStart.localStartAt - Date.now()) / 1000) + 's\u2026';
+      else if (snap.roster && snap.roster.length >= S.MAX_PLAYERS) txt = 'Room full (10/10)';
+      else txt = (snap.roster ? snap.roster.length : 0) + ' / ' + S.MAX_PLAYERS + ' players';
+      stEl.textContent = txt;
+    }
+    const niEl = $('lobby-net-info');
+    if (niEl) {
+      const p = state.transport && state.transport.port ? state.transport.port : 0;
+      const modeLbl = state.native ? ('Wi-Fi/LAN Mesh' + (p ? ' :' + p : ' (binding…)')) : 'Browser Sim Channel';
+      niEl.textContent = modeLbl + ' • Range ≤ ' + Math.round(state.radiusKm * 1000) + ' m • Share code with friends';
+    }
+
+    // weapon inline picker
+    renderLoadoutStrip('lobby-loadout');
+
+    // button states
+    const isCoord = snap.coordinator === me.id;
+    const myEntry = (snap.roster||[]).find(function(p){ return p.id === me.id; });
+    const meReady  = myEntry && myEntry.ready;
+
+    const rdyBtn = $('btn-ready');
+    if (rdyBtn) {
+      rdyBtn.textContent  = meReady ? 'NOT READY' : 'READY UP';
+      rdyBtn.className    = 'btn ' + (meReady ? 'btn-secondary' : 'btn-primary');
+    }
+    const startBtn = $('btn-start-match');
+    if (startBtn) startBtn.style.display = isCoord ? '' : 'none';
+  }
+
+  // ------------------------------------------------------------------ toasts / modals
+  function showToast(msg, ms) {
+    const root = $('toast-root');
+    if (!root) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    root.appendChild(el);
+    setTimeout(function(){ el.classList.add('show'); }, 10);
+    setTimeout(function(){ el.classList.remove('show'); setTimeout(function(){ try{ root.removeChild(el); }catch(e){} }, 350); }, ms || 2000);
+  }
+
+  function openModal(id) {
+    closeModal();
+    state.openModal = id;
+    const el = $(id);
+    if (el) {
+      el.style.display = '';
+      if (id === 'modal-armory')   renderArmory();
+      if (id === 'modal-settings') renderSettings();
+    }
+  }
+
+  function closeModal() {
+    if (state.openModal) {
+      const el = $(state.openModal);
+      if (el) el.style.display = 'none';
+      state.openModal = null;
+    }
+  }
+
+  // ------------------------------------------------------------------ public action handlers
+  function handleNameChange(val) {
+    const name = S.sanitizeName(val);
+    state.identity.name = name || 'Operator';
+    saveIdentity();
+    if (state.lobby) state.lobby.setProfile({ name: state.identity.name });
+  }
+
+  function pickColor(c) {
+    state.identity.color = c;
+    saveIdentity();
+    renderHome();
+    if (state.lobby) state.lobby.setProfile({ color: c });
+  }
+
+  function quickEquip(id) {
+    if (!S.WEAPON_MAP[id]) return;
+    state.identity.weapon = id;
+    saveIdentity();
+    renderLoadoutStrip('home-loadout');
+    renderLoadoutStrip('lobby-loadout');
+    if (state.lobby) state.lobby.setProfile({ weapon: id });
+    if (hooks.onWeaponChange) hooks.onWeaponChange(id);
+  }
+
+  function equipWeapon(id) {
+    quickEquip(id);
+    renderArmory();
+  }
+
+  function joinPeer(peerId) {
+    const peer = state.peers.find(function(p){ return p.id === peerId; });
+    if (!peer || !peer.room) { showToast('No room available', 1600); return; }
+    openJoinWithRoom(peer.room, peer.host, peer.port);
+  }
+
+  function openJoinWithRoom(room, host, port) {
+    state.pendingSeed = (host && port) ? { host: host, port: port } : null;
+    const inp = $('join-code');
+    if (inp) inp.value = room;
+    openModal('modal-join');
+  }
+
+  function confirmJoin() {
+    const inp = $('join-code');
+    const raw  = inp ? inp.value : '';
+    const room = S.normalizeRoom(raw);
+    if (!room) { showToast('Invalid room code (4–8 chars)', 2000); return; }
+    closeModal();
+    const seed = state.pendingSeed;
+    state.pendingSeed = null;
+    createLobby(room, seed && seed.host, seed && seed.port);
+  }
+
+  function createRoom() {
+    const room = S.generateRoomCode();
+    showToast('Creating room ' + room + '…', 1500);
+    createLobby(room, null, null);
+  }
+
+  function copyRoomCode() {
+    const el = $('lobby-room-code');
+    const code = el ? el.textContent.trim() : '';
+    if (!code) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code);
+    } catch(e){}
+    showToast('Room code copied: ' + code, 1500);
+  }
+
+  function leaveRoom() {
+    if (state.lobby) { state.lobby.leave(); state.lobby = null; }
+    state.lobbySnap = null;
+    setScreen('home');
+  }
+
+  function startNow() {
+    if (!state.lobby) return;
+    if (!state.lobby.startNow()) showToast('Not all players are ready', 1800);
+  }
+
+  function setReady() {
+    if (!state.lobby) return;
+    const snap = state.lobbySnap;
+    const me = state.identity;
+    const myEntry = snap && snap.roster && snap.roster.find(function(p){ return p.id === me.id; });
+    state.lobby.setReady(!(myEntry && myEntry.ready));
+  }
+
+  function toggleMute() {
+    if (sound) { sound.setMuted(!sound.muted); }
+    try { localStorage.setItem('kw_muted', sound && sound.muted ? '1' : ''); } catch(e){ /* ignore */ }
+    renderSettings();
+  }
+
+  function onSensChange(v) {
+    if (hooks.setSens) hooks.setSens(parseFloat(v));
+  }
+
+  // ------------------------------------------------------------------ handleBack helpers
+  function handleBack() {
+    if (state.openModal)        { closeModal(); return true; }
+    if (state.screen === 'lobby') { leaveRoom(); return true; }
+    return false; // let app.js handle match back
+  }
+
+  // ------------------------------------------------------------------ hooks (filled by app.js)
+  const hooks = {
+    onLobbyStart    : null,
+    onTransportEvent: null,
+    onWeaponChange  : null,
+    setSens         : null,
+    getEngineSens   : null
+  };
+
+  // ------------------------------------------------------------------ boot
+  function boot() {
+    loadIdentity();
+    initTransport();
+    let loggedIn = false;
+    try { loggedIn = localStorage.getItem('kw_logged_in') === '1'; } catch(e){}
+    setScreen(loggedIn ? 'home' : 'login');
+  }
+
+  // ------------------------------------------------------------------ exports
+  root.KWUI = {
+    state       : state,
+    hooks       : hooks,
+    boot        : boot,
+    setScreen   : setScreen,
+    showToast   : showToast,
+    openModal   : openModal,
+    closeModal  : closeModal,
+    handleBack  : handleBack,
+    // identity & guest login
+    handleNameChange: handleNameChange,
+    pickColor   : pickColor,
+    pickLoginColor: pickLoginColor,
+    loginAsGuest: loginAsGuest,
+    switchGuest : switchGuest,
+    setRadiusMeters: setRadiusMeters,
+    quickEquip  : quickEquip,
+    equipWeapon : equipWeapon,
+    // nearby
+    startScan   : startScan,
+    stopScan    : stopScan,
+    refreshNearby: refreshNearby,
+    joinPeer    : joinPeer,
+    // lobby
+    createRoom  : createRoom,
+    copyRoomCode: copyRoomCode,
+    openJoinModal: openJoinModal,
+    confirmJoin : confirmJoin,
+    leaveRoom   : leaveRoom,
+    startNow    : startNow,
+    setReady    : setReady,
+    // settings
+    toggleMute  : toggleMute,
+    onSensChange: onSensChange,
+    // sound accessor (set by app.js)
+    setSound    : function(s){ sound = s; },
+    getTransport: function(){ return state.transport || initTransport(); }
+  };
+
+})(typeof self !== 'undefined' ? self : window);

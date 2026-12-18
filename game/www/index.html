@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kuriniji War</title>
+<link rel="preload" href="fonts/Orbitron.ttf"        as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="fonts/Rajdhani-Bold.ttf"   as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="fonts/Rajdhani-Medium.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ═══════════════════════ CAMERA BACKGROUND & 3D CANVAS ═══════════════════════ -->
+<video id="ar-video" autoplay playsinline muted></video>
+<canvas id="scene"></canvas>
+
+<!-- ═══════════════════════ SCREENS ══════════════════════════ -->
+
+<!-- ── GUEST PLAYER LOGIN ────────────────────────────────── -->
+<div id="screen-login" class="screen" style="display:none">
+  <div class="login-wrap">
+    <div class="home-logo">
+      <img src="img/logo-128.png" alt="Kuriniji War" class="logo-img">
+      <div class="logo-title">KURINIJI WAR</div>
+      <div class="logo-sub">AR LASER TAG  //  GUEST ACCESS</div>
+    </div>
+    <div class="login-card">
+      <div class="login-label">ENTER CALLSIGN (OR USE AUTO GUEST ID)</div>
+      <input id="login-name" type="text" maxlength="14" placeholder="e.g. Guest_4821"
+             class="inp-name" autocomplete="off" spellcheck="false"
+             onkeydown="if(event.key==='Enter')KWUI.loginAsGuest(true)">
+      <div id="login-swatches" class="color-swatches"></div>
+      <button class="btn btn-primary login-btn" onclick="KWUI.loginAsGuest(true)">▶ ENTER AS PLAYER</button>
+      <button class="btn btn-secondary login-btn" onclick="KWUI.loginAsGuest(false)">⚡ QUICK GUEST LOGIN</button>
+      <div class="login-note dim">No account or password needed. Your guest profile saves locally and works over Wi-Fi / hotspot LAN rooms (50 m).</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── HOME ──────────────────────────────────────────────── -->
+<div id="screen-home" class="screen">
+  <div class="home-wrap">
+
+    <div class="home-logo">
+      <img src="img/logo-128.png" alt="Kuriniji War" class="logo-img">
+      <div class="logo-title">KURINIJI WAR</div>
+      <div class="logo-sub">v1.0.0</div>
+    </div>
+
+    <div class="home-identity">
+      <input id="input-name" type="text" maxlength="14" placeholder="Callsign"
+             oninput="KWUI.handleNameChange(this.value)" class="inp-name" autocomplete="off" spellcheck="false">
+      <div id="color-swatches" class="color-swatches"></div>
+    </div>
+
+    <div id="home-loadout" class="loadout-strip"></div>
+
+    <div class="home-actions">
+      <button class="btn btn-primary btn-ar" onclick="KWApp.startArTag()"><svg class="svg-btn-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h3l2-2h6l2 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg> AR TAG FRIENDS</button>
+      <button class="btn btn-secondary"      onclick="KWApp.startArSolo()">AR DRONES</button>
+      <button class="btn btn-secondary"      onclick="KWApp.startSolo('virtual')"><svg class="svg-btn-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-10 7H9v2H7v-2H5v-2h2V9h2v2h2v2zm4.5 1c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm3-3c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg> VIRTUAL</button>
+      <button class="btn btn-secondary"      onclick="KWUI.createRoom()">＋ CREATE ROOM</button>
+      <button class="btn btn-secondary"      onclick="KWUI.openJoinModal()">↗ JOIN ROOM</button>
+    </div>
+
+    <div class="home-util-row">
+      <button class="btn-icon" onclick="KWUI.openModal('modal-armory')"   title="Armory">⚔</button>
+      <button class="btn-icon" onclick="KWUI.openModal('modal-settings')" title="Settings">⚙</button>
+      <button class="btn-sm"   onclick="KWUI.switchGuest()" title="Switch Guest">⇄ GUEST</button>
+    </div>
+
+    <!-- nearby list (50 meter tactical radius) -->
+    <div class="nearby-panel">
+      <div class="nearby-header">
+        <span>Nearby Players (≤ 50 m)</span>
+        <label class="radius-label">
+          <span id="radius-val">50 m</span>
+          <input type="range" id="radius-slider" min="5" max="50" step="5" value="50"
+                 oninput="KWUI.setRadiusMeters(parseInt(this.value,10))">
+        </label>
+      </div>
+      <div id="nearby-list" class="nearby-list"><p class="dim">Scanning within 50 m…</p></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── LOBBY ─────────────────────────────────────────────── -->
+<div id="screen-lobby" class="screen" style="display:none">
+  <div class="lobby-wrap">
+
+    <div class="lobby-top">
+      <span class="lobby-title">LOBBY</span>
+      <span id="lobby-room-code" class="room-code"></span>
+      <button class="btn-sm" onclick="KWUI.copyRoomCode()">COPY</button>
+      <button class="btn-sm btn-danger" onclick="KWUI.leaveRoom()">LEAVE</button>
+    </div>
+
+    <div id="lobby-status" class="lobby-status dim">0 / 10 players</div>
+    <div id="lobby-net-info" class="lobby-net-info dim small">LAN mesh initializing…</div>
+
+    <div id="lobby-roster" class="lobby-roster"></div>
+
+    <div id="lobby-loadout" class="loadout-strip"></div>
+
+    <div class="lobby-actions">
+      <button id="btn-lobby-ar"    class="btn btn-secondary" onclick="KWUI.toggleLobbyAr && KWUI.toggleLobbyAr()">◉ AR MODE</button>
+      <button id="btn-ready"       class="btn btn-primary"   onclick="KWUI.setReady()">READY UP</button>
+      <button id="btn-start-match" class="btn btn-accent"    onclick="KWUI.startNow()" style="display:none">▶ START MATCH</button>
+      <button                      class="btn btn-secondary" onclick="KWApp.startSolo('virtual')">SOLO VIRTUAL</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── RESULTS ───────────────────────────────────────────── -->
+<div id="screen-results" class="screen" style="display:none">
+  <div class="results-wrap">
+    <div id="results-header" class="results-win">VICTORY</div>
+    <table class="results-table">
+      <thead><tr><th>#</th><th>Player</th><th>K</th><th>D</th></tr></thead>
+      <tbody id="results-tbody"></tbody>
+    </table>
+    <div class="results-actions">
+      <button id="btn-play-again"  class="btn btn-primary"   style="display:none" onclick="KWApp.startSolo()">▶ PLAY AGAIN</button>
+      <button id="btn-back-lobby"  class="btn btn-secondary" style="display:none">↩ BACK TO LOBBY</button>
+      <button                      class="btn btn-secondary" onclick="KWUI.setScreen('home')">HOME</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MATCH (HUD lives here) ────────────────────────────── -->
+<div id="screen-match" class="screen" style="display:none"><!-- transparent, HUD overlay below --></div>
+
+<!-- ═══════════════════════ HUD ══════════════════════════════ -->
+<div id="hud" style="display:none">
+
+  <!-- Full-screen touch look / camera drag surface (behind HUD buttons) -->
+  <div id="touch-look" class="touch-look"></div>
+
+  <!-- Real-World Rear-Camera Shooter Detection Box (hidden when target is occluded / behind cover!) -->
+  <div id="ar-target-box" class="ar-target-box" style="display:none">
+    <div class="atb-c tl"></div><div class="atb-c tr"></div>
+    <div class="atb-c bl"></div><div class="atb-c br"></div>
+    <div id="ar-target-label" class="ar-target-label">SHOOTER LOCKED</div>
+  </div>
+
+  <!-- Optional optical team-color beacon edge frame (helps friends' rear cameras lock onto you!) -->
+  <div id="ar-beacon-frame" class="ar-beacon-frame" style="display:none"></div>
+
+  <!-- Live rear-camera status pill -->
+  <div id="ar-cam-status" class="ar-cam-status" style="display:none">● REAR CAM LIVE</div>
+
+  <!-- Off-screen target direction arrows for AR 360° scanning (AR Drones only, hidden in AR Tag Friends!) -->
+  <div id="ar-radar-left"  class="ar-radar-arrow ar-radar-left"  style="display:none">◀</div>
+  <div id="ar-radar-right" class="ar-radar-arrow ar-radar-right" style="display:none">▶</div>
+
+  <!-- crosshair (dynamic Light Wars AR sci-fi reticle + target lock) -->
+  <div id="crosshair">
+    <div class="ch-dot"></div>
+    <div class="ch-t"></div><div class="ch-b"></div>
+    <div class="ch-l"></div><div class="ch-r"></div>
+    <div class="ch-lock-tl"></div><div class="ch-lock-tr"></div>
+    <div class="ch-lock-bl"></div><div class="ch-lock-br"></div>
+    <div class="ch-hit-x1"></div><div class="ch-hit-x2"></div>
+  </div>
+
+  <!-- sniper scope -->
+  <div id="sniper-scope" style="display:none">
+    <div class="scope-h"></div><div class="scope-v"></div>
+    <div class="scope-circle"></div>
+  </div>
+
+  <!-- hurt vignette & flashbang whiteout -->
+  <div id="hurt-vignette"></div>
+  <div id="flash-overlay"></div>
+
+  <!-- streak banner / kill pill / floating damage popup -->
+  <div id="killfeed-pill" class="killfeed-pill">TARGET DOWN · RAVEN</div>
+  <div id="streak-banner" class="streak-banner">DOUBLE KILL</div>
+  <div id="dmg-popup-layer" class="dmg-popup-layer"></div>
+
+  <!-- countdown overlay -->
+  <div id="countdown-overlay" style="display:none">
+    <div id="countdown-num" class="countdown-num">3</div>
+  </div>
+
+  <!-- respawn overlay -->
+  <div id="respawn-overlay" style="display:none">
+    <div class="respawn-box">
+      <div id="death-info" class="death-info dim"></div>
+      <div class="respawn-label">RESPAWN IN</div>
+      <div id="respawn-num" class="respawn-num">3</div>
+    </div>
+  </div>
+
+  <!-- pause overlay -->
+  <div id="pause-overlay" style="display:none">
+    <div class="pause-box">
+      <div class="pause-title">PAUSED</div>
+      <label class="row-setting">
+        <span>Aim Sensitivity</span>
+        <input type="range" id="pause-sens" min="0.3" max="2.5" step="0.05" value="1.0">
+      </label>
+      <button id="btn-pause-recenter" class="btn btn-secondary" onclick="KWApp.recenterAr && KWApp.recenterAr();KWApp.resumeMatch()">⌖ RECENTER AR VIEW</button>
+      <button id="btn-pause-mute"     class="btn btn-secondary">Mute / Unmute</button>
+      <button id="btn-pause-resume"   class="btn btn-primary">▶ RESUME</button>
+      <button id="btn-pause-leave"    class="btn btn-danger">✕ LEAVE MATCH</button>
+    </div>
+  </div>
+
+  <!-- scoreboard overlay -->
+  <div id="scoreboard-overlay" style="display:none">
+    <div class="sb-box">
+      <div class="sb-title">SCOREBOARD</div>
+      <table class="sb-table">
+        <thead><tr><th>#</th><th>Player</th><th>K</th><th>D</th></tr></thead>
+        <tbody id="sb-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TOP BAR: Pause / Recenter / Wave & Timer / Score / Scoreboard -->
+  <div class="hud-topbar">
+    <div class="topbar-left">
+      <button id="btn-pause-match" class="hud-round-btn" title="Pause" onclick="KWApp.showPause()">
+        <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <button id="btn-recenter" class="hud-pill-btn" title="Recenter AR Camera" onclick="KWApp.recenterAr && KWApp.recenterAr()">
+        ⌖ <span>RECENTER</span>
+      </button>
+      <button id="btn-joy-toggle" class="hud-pill-btn" title="Toggle Joystick" onclick="KWApp.toggleJoystick && KWApp.toggleJoystick()">
+        🕹 <span id="joy-toggle-lbl">MOVE ON</span>
+      </button>
+      <button id="btn-beacon-toggle" class="hud-pill-btn" title="Screen Color Beacon" onclick="KWApp.toggleBeacon && KWApp.toggleBeacon()" style="display:none">
+        ◉ <span id="beacon-lbl">BEACON OFF</span>
+      </button>
+      <div id="hud-timer" class="hud-timer">05:00</div>
+    </div>
+
+    <div id="hud-leader" class="hud-leader"></div>
+
+    <div class="topbar-right">
+      <div id="hud-wave" class="hud-wave-pill" style="display:none">WAVE 1</div>
+      <div id="hud-score" class="hud-score">0 / 25</div>
+      <button id="btn-scoreboard" class="hud-round-btn" title="Scoreboard">
+        <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14H7v-5h5v5zm0-7H7V7h5v3zm7 7h-5V7h5v10z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- VERTICAL LEFT EDGE: HP Gauge -->
+  <div id="hud-hp-side" class="hud-side-gauge hud-hp-side">
+    <div class="gauge-label">HP</div>
+    <div id="hud-hp-num" class="gauge-num">100</div>
+    <div id="hp-ticks-container" class="gauge-ticks"></div>
+  </div>
+
+  <!-- VERTICAL RIGHT EDGE: Ammo & Heat Gauge -->
+  <div id="hud-ammo-side" class="hud-side-gauge hud-ammo-side">
+    <div id="hud-weapon-name" class="gauge-wep-name">VECTOR</div>
+    <div id="hud-ammo-num" class="gauge-num">30</div>
+    <div id="ammo-ticks-container" class="gauge-ticks"></div>
+    <div class="heat-track" title="Blaster Heat">
+      <div id="hud-heat-fill" class="heat-fill"></div>
+    </div>
+    <div id="hud-heat-label" class="gauge-label">0%</div>
+    <div id="hud-reload-bar" class="reload-bar" style="display:none">
+      <div id="hud-reload-fill" class="reload-fill"></div>
+    </div>
+  </div>
+
+  <!-- WEAPON CHANGE BAR (Bottom Center — clear tap buttons to switch guns) -->
+  <div class="hud-wepbar" id="hud-wepbar">
+    <button class="wep-btn" data-wid="pistol"   style="--wc:#ffb347"><span>PISTOL</span></button>
+    <button class="wep-btn active" data-wid="rifle" style="--wc:#4fd8ff"><span>RIFLE</span></button>
+    <button class="wep-btn" data-wid="smg"      style="--wc:#7dff9b"><span>SMG</span></button>
+    <button class="wep-btn" data-wid="shotgun"  style="--wc:#ff8a4c"><span>SHOT</span></button>
+    <button class="wep-btn" data-wid="sniper"   style="--wc:#b79bff"><span>SNIPE</span></button>
+    <button class="wep-btn" data-wid="launcher" style="--wc:#ff4d5e"><span>ROCKET</span></button>
+  </div>
+
+  <!-- KILLFEED LOG -->
+  <div id="killfeed" class="killfeed"></div>
+
+  <!-- TOUCH CONTROLS OVERLAY -->
+  <div class="touch-controls">
+    <!-- Left Virtual Joystick (Movement) -->
+    <div id="joy-zone" class="joy-zone">
+      <div class="joy-base">
+        <div class="joy-ring"></div>
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+      <div class="joy-label">MOVE</div>
+    </div>
+
+    <!-- Bottom-Left Tactical Power-Ups (Light Wars AR signature!) -->
+    <div class="touch-powerups">
+      <button id="btn-touch-cool" class="touch-btn power-btn cool-btn" title="Cooldown Device">
+        <span class="pwr-icon">❄</span>
+        <span class="pwr-lbl">COOL</span>
+        <span id="cool-count" class="badge">3</span>
+      </button>
+      <button id="btn-touch-flash" class="touch-btn power-btn flash-btn" title="Flash Bang">
+        <span class="pwr-icon">⚡</span>
+        <span class="pwr-lbl">FLASH</span>
+        <span id="flash-count" class="badge">3</span>
+      </button>
+    </div>
+
+    <!-- Bottom-Right Combat Buttons: AIM, RELOAD/VENT, JUMP, NEXT GUN, LARGE FIRE -->
+    <div class="touch-btns-right">
+      <div class="sub-btns-col">
+        <div class="sub-btns-row">
+          <button id="btn-touch-swap" class="touch-btn action-btn-round swap-btn" title="Switch Gun">
+            <span class="btn-glyph">⇄</span>
+            <span class="btn-sub">GUN</span>
+          </button>
+          <button id="btn-touch-reload" class="touch-btn action-btn-round reload-btn" title="Reload / Vent">
+            <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+            <span class="btn-sub">VENT</span>
+          </button>
+        </div>
+        <div class="sub-btns-row">
+          <button id="btn-touch-jump" class="touch-btn action-btn-round jump-btn" title="Jump">
+            <span class="btn-glyph">↑</span>
+            <span class="btn-sub">JUMP</span>
+          </button>
+          <button id="btn-touch-ads" class="touch-btn action-btn-round ads-btn" title="Aim / Scope">
+            <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/></svg>
+            <span class="btn-sub">AIM</span>
+          </button>
+        </div>
+      </div>
+
+      <button id="btn-touch-fire" class="touch-btn fire-btn-large" title="Fire">
+        <span class="fire-inner-ring"></span>
+        <span class="fire-label">FIRE</span>
+      </button>
+    </div>
+  </div>
+
+</div><!-- /#hud -->
+
+<!-- ═══════════════════════ MODALS ════════════════════════════ -->
+
+<!-- Armory -->
+<div id="modal-armory" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">⚔ ARMORY</span>
+      <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
+    </div>
+    <div id="armory-list" class="armory-list"></div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="modal-settings" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">⚙ SETTINGS</span>
+      <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
+    </div>
+    <div id="settings-body" class="settings-body"></div>
+  </div>
+</div>
+
+<!-- Join -->
+<div id="modal-join" class="modal" style="display:none">
+  <div class="modal-box modal-narrow">
+    <div class="modal-header">
+      <span class="modal-title">↗ JOIN ROOM</span>
+      <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
+    </div>
+    <div class="join-body">
+      <input id="join-code" type="text" maxlength="8" placeholder="Room code (e.g. KW3X9)"
+             class="inp-code" autocomplete="off" autocapitalize="characters" spellcheck="false"
+             oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"
+             onkeydown="if(event.key==='Enter')KWUI.confirmJoin()">
+      <button class="btn btn-primary" onclick="KWUI.confirmJoin()">JOIN</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ AR CALIBRATION MODAL ═══════════════════════ -->
+<div id="overlay-calibration" class="modal" style="display:none">
+  <div class="modal-box modal-calib">
+    <div class="calib-header">
+      <span class="modal-title">AR COMBAT INITIALIZATION</span>
+    </div>
+
+    <!-- Step 1: Safety Notice -->
+    <div id="step-safety" class="calib-step">
+      <div class="calib-icon"><svg class="svg-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2L1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2V10h2v2z"/></svg></div>
+      <div class="calib-title">STAY AWARE OF YOUR SURROUNDINGS</div>
+      <div class="calib-desc">Keep clear of furniture, obstacles, and staircases. Play in a well-lit, open room.</div>
+      <button id="btn-calib-safety" class="btn btn-primary">I UNDERSTAND & AGREE</button>
+    </div>
+
+    <!-- Step 2: Camera Rationale -->
+    <div id="step-camera" class="calib-step" style="display:none">
+      <div class="calib-icon"><svg class="svg-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h3l2-2h6l2 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg></div>
+      <div class="calib-title">CAMERA ACCESS REQUIRED</div>
+      <div class="calib-desc">AR mode projects combat targets into your real environment via the rear camera.</div>
+      <button id="btn-calib-camera" class="btn btn-primary">GRANT CAMERA ACCESS</button>
+    </div>
+
+    <!-- Step 3: Room Sweep -->
+    <div id="step-sweep" class="calib-step" style="display:none">
+      <div class="calib-icon"><svg class="svg-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4V1L8 5l4 4V6a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg></div>
+      <div class="calib-title">SWEEP YOUR ROOM SLOWLY</div>
+      <div class="calib-desc">Rotate your device around the room to map tracking space.</div>
+      <div class="sweep-progress-track">
+        <div id="sweep-progress-fill" class="sweep-progress-fill"></div>
+      </div>
+      <div id="sweep-progress-text" class="calib-desc dim">0%</div>
+    </div>
+
+    <!-- Step 4: Calibrate North -->
+    <div id="step-calibrate" class="calib-step" style="display:none">
+      <div class="calib-icon"><svg class="svg-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm2.44 5.56l-1.89 5.67-5.67 1.89 1.89-5.67 5.67-1.89z"/></svg></div>
+      <div class="calib-title">CALIBRATE HEADING</div>
+      <div class="calib-desc">Hold your phone upright facing your target arena direction, then tap Calibrate.</div>
+      <button id="btn-calib-north" class="btn btn-accent">SET NORTH HEADING</button>
+    </div>
+
+    <!-- Step 5: Ready -->
+    <div id="step-ready" class="calib-step" style="display:none">
+      <div class="calib-icon"><svg class="svg-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg></div>
+      <div class="calib-title">AR CORE READY</div>
+      <div class="calib-desc">Target lock established. Prepare for combat deployment.</div>
+      <button id="btn-calib-ready" class="btn btn-primary">ENTER COMBAT</button>
+    </div>
+
+    <div class="calib-footer">
+      <button id="btn-calib-skip" class="btn-link">PLAY VIRTUAL MODE INSTEAD</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ TOAST ROOT ════════════════════════ -->
+<div id="toast-root" class="toast-root"></div>
+
+<!-- ═══════════════════════ SCRIPTS ═══════════════════════════ -->
+<script src="js/three.min.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/avatars.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ar.js"></script>
+<script src="js/vision-ar.js"></script>
+<script src="js/calibrate.js"></script>
+<script src="js/enemies-ar.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/game.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/remote.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>

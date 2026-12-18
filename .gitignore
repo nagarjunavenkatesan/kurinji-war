@@ -1,0 +1,32 @@
+# Build intermediates & temp outputs
+build/
+.idea/
+*.iml
+*.idsig
+*.log
+*.tmp
+
+# Local JDK & reverse-engineering / original third-party packages (>100 MB & proprietary)
+oracleJdk-27/
+work/
+dist/KurinijiWar-8.0.0-splits/
+dist/build-manifest.json
+
+# Signing keys (NEVER commit private keystores!)
+*.keystore
+*.jks
+
+# Unity generated folders (recreated automatically by Unity Editor)
+KurinijiWarUnity/Library/
+KurinijiWarUnity/Temp/
+KurinijiWarUnity/Obj/
+KurinijiWarUnity/Logs/
+KurinijiWarUnity/UserSettings/
+KurinijiWarUnity/Builds/
+KurinijiWarUnity/*.csproj
+KurinijiWarUnity/*.sln
+
+# Node modules & OS clutter
+node_modules/
+.DS_Store
+Thumbs.db
