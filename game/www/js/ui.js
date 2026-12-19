@@ -28,9 +28,15 @@
     nearbyTimer: null,
     lobby    : null,
     lobbySnap: null,
+    lobbyRounds: (S.DEFAULT_ROUNDS || 3),
     openModal: null,
     pendingSeed: null,   // {host, port} from Join modal
   };
+
+  try {
+    const sr = localStorage.getItem('kw_rounds');
+    if (sr && S.normalizeRounds) state.lobbyRounds = S.normalizeRounds(sr);
+  } catch (e) {}
 
   // ------------------------------------------------------------------ audio (created by app.js, exposed here)
   let sound = null;
@@ -482,6 +488,7 @@
     });
     state.lobby = lobby;
     lobby.setArMode(!!state.lobbyAr);
+    if (lobby.setRounds) lobby.setRounds(state.lobbyRounds || (S.DEFAULT_ROUNDS || 3));
     const res = lobby.start(room);
     const livePort = (res && res.port) || t.port || 0;
     // Advertise real UDP port immediately so friends' NearbyService beacons can direct-seed us!
@@ -591,11 +598,19 @@
     if (!isCoord && coordEntry && typeof coordEntry.arMode === 'boolean') {
       state.lobbyAr = coordEntry.arMode;
     }
+    if (!isCoord && coordEntry && coordEntry.rounds != null) {
+      state.lobbyRounds = S.normalizeRounds ? S.normalizeRounds(coordEntry.rounds) : Number(coordEntry.rounds) || 3;
+    }
     const arBtn = $('btn-lobby-ar');
     if (arBtn) {
       arBtn.textContent = state.lobbyAr ? '◉ AR MODE: ON' : '◫ VIRTUAL MODE';
       arBtn.disabled = !isCoord && (snap.roster && snap.roster.length > 1);
     }
+    document.querySelectorAll('#lobby-rounds .round-chip').forEach(function (btn) {
+      const rv = Number(btn.dataset.r) || 0;
+      btn.classList.toggle('active', rv === (state.lobbyRounds || 3));
+      btn.disabled = !isCoord && (snap.roster && snap.roster.length > 1);
+    });
     const myEntry = (snap.roster||[]).find(function(p){ return p.id === me.id; });
     const meReady  = myEntry && myEntry.ready;
 
@@ -765,6 +780,17 @@
     setScreen('home');
   }
 
+  function setLobbyRounds(n) {
+    const r = S.normalizeRounds ? S.normalizeRounds(n) : (Number(n) || 3);
+    state.lobbyRounds = r;
+    try { localStorage.setItem('kw_rounds', String(r)); } catch (e) {}
+    if (state.lobby && state.lobby.setRounds) state.lobby.setRounds(r);
+    document.querySelectorAll('#lobby-rounds .round-chip').forEach(function (btn) {
+      btn.classList.toggle('active', (Number(btn.dataset.r) || 0) === r);
+    });
+    showToast('Match set to ' + r + (r === 1 ? ' round' : ' rounds'), 1200);
+  }
+
   function startNow() {
     if (!state.lobby) return;
     const snap = state.lobby.getState ? state.lobby.getState() : state.lobbySnap;
@@ -856,6 +882,7 @@
     openJoinModal: openJoinModal,
     confirmJoin : confirmJoin,
     leaveRoom   : leaveRoom,
+    setLobbyRounds: setLobbyRounds,
     startNow    : startNow,
     setReady    : setReady,
     // settings

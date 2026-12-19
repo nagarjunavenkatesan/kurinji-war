@@ -609,6 +609,7 @@
       this.peers = new Map();
       this.ready = false;
       this.arMode = false;
+      this.rounds = S.DEFAULT_ROUNDS || 3;
       this.joinTs = 0;
       this.paused = true;
       this.started = false;
@@ -625,7 +626,7 @@
     _meRecord() {
       return {
         id: this.me.id, name: this.me.name, color: this.me.color, weapon: this.me.weapon,
-        ready: this.ready, arMode: this.arMode, joinTs: this.joinTs, ts: Date.now()
+        ready: this.ready, arMode: this.arMode, rounds: this.rounds, joinTs: this.joinTs, ts: Date.now()
       };
     }
 
@@ -694,6 +695,11 @@
       if (!this.paused && !this.pendingStart) { this._sendBeat(); this._changed(true); }
     }
 
+    setRounds(n) {
+      this.rounds = S.normalizeRounds ? S.normalizeRounds(n) : (Number(n) || 3);
+      if (!this.paused && !this.pendingStart) { this._sendBeat(); this._changed(true); }
+    }
+
     _onEvent(evt) {
       if (!evt) return;
       if (evt.type === 'data') {
@@ -705,6 +711,7 @@
           if (!rec) return;
           rec.ready = !!p.ready;
           rec.arMode = !!p.arMode;
+          rec.rounds = S.normalizeRounds ? S.normalizeRounds(p.rounds) : (Number(p.rounds) || 3);
           rec.joinTs = Number(p.joinTs) || 0;
           rec.lastSeen = Date.now();
           const prev = this.peers.get(rec.id);
@@ -748,12 +755,12 @@
       const hasMinPlayers = roster.length >= MIN_LINEUP;
       const canStart = (coordinator === this.me.id) && selfAccepted && hasMinPlayers && allReady;
       return {
-        room: this.room, me: this.me, ready: this.ready, arMode: this.arMode, selfAccepted: selfAccepted,
+        room: this.room, me: this.me, ready: this.ready, arMode: this.arMode, rounds: this.rounds, selfAccepted: selfAccepted,
         roster: roster, waiting: waiting, coordinator: coordinator, allReady: allReady,
         hasMinPlayers: hasMinPlayers, canStart: canStart,
         rosterSize: roster.length, min: MIN_LINEUP, max: MAX_LINEUP, port: this.port || 0,
         transportPeers: this.transportPeers.size, paused: this.paused,
-        pendingStart: this.pendingStart ? { matchId: this.pendingStart.matchId, localStartAt: this.pendingStart.localStartAt, coordinator: this.pendingStart.coordinator, arMode: !!this.pendingStart.arMode } : null,
+        pendingStart: this.pendingStart ? { matchId: this.pendingStart.matchId, localStartAt: this.pendingStart.localStartAt, coordinator: this.pendingStart.coordinator, arMode: !!this.pendingStart.arMode, rounds: this.pendingStart.rounds } : null,
         isCoordinator: coordinator === this.me.id
       };
     }
@@ -778,8 +785,9 @@
         id: p.id, name: S.sanitizeName(p.name), color: validColor(p.color) ? p.color : '#ffb347',
         weapon: validWeapon(p.weapon) ? p.weapon : S.DEFAULT_WEAPON
       }));
-      this.pendingStart = { matchId, mc, lineup, arMode: !!this.arMode, localStartAt: now + S.COUNTDOWN_MS, coordinator: this.me.id, ts: now, startAt: now + S.COUNTDOWN_MS };
-      const payload = { matchId, mc, lineup, arMode: !!this.arMode, startAt: now + S.COUNTDOWN_MS, ts: now, coordinator: this.me.id };
+      const rCnt = S.normalizeRounds ? S.normalizeRounds(this.rounds) : (Number(this.rounds) || 3);
+      this.pendingStart = { matchId, mc, lineup, arMode: !!this.arMode, rounds: rCnt, localStartAt: now + S.COUNTDOWN_MS, coordinator: this.me.id, ts: now, startAt: now + S.COUNTDOWN_MS };
+      const payload = { matchId, mc, lineup, arMode: !!this.arMode, rounds: rCnt, startAt: now + S.COUNTDOWN_MS, ts: now, coordinator: this.me.id };
       this._startPayload = payload;
       this._lastStartSent = now;
       this.transport.broadcast('lobby/start', payload);
@@ -803,8 +811,9 @@
         if (lineup.length >= MAX_LINEUP) break;
       }
       if (lineup.length < MIN_LINEUP || !seen.has(this.me.id)) return; // require 2-10 players and self in roster
+      const rCnt = S.normalizeRounds ? S.normalizeRounds(p.rounds) : (Number(p.rounds) || 3);
       const delay = S.clamp((Number(p.startAt) || 0) - (Number(p.ts) || 0), 500, 6000) || S.COUNTDOWN_MS;
-      this.pendingStart = { matchId: p.matchId, mc: p.mc, lineup, arMode: !!p.arMode, localStartAt: Date.now() + delay, coordinator: from, ts: Number(p.ts) || Date.now(), startAt: Number(p.startAt) || 0 };
+      this.pendingStart = { matchId: p.matchId, mc: p.mc, lineup, arMode: !!p.arMode, rounds: rCnt, localStartAt: Date.now() + delay, coordinator: from, ts: Number(p.ts) || Date.now(), startAt: Number(p.startAt) || 0 };
       this._changed(true);
     }
 
@@ -831,7 +840,8 @@
           try {
             this.onStart({
               matchId: pending.matchId, mc: pending.mc, lineup: pending.lineup.map((p) => Object.assign({}, p)),
-              room: this.room, selfId: this.me.id, coordinator: pending.coordinator, arMode: !!pending.arMode
+              room: this.room, selfId: this.me.id, coordinator: pending.coordinator, arMode: !!pending.arMode,
+              rounds: pending.rounds || (S.DEFAULT_ROUNDS || 3)
             });
           } catch (e) { console.error('onStart', e); }
         } else if (this._startPayload && now - this._lastStartSent >= 420) {
@@ -863,9 +873,9 @@
     _changed(force) {
       const snap = this._snapshot();
       const sig = [
-        snap.room, snap.selfAccepted, snap.ready, snap.arMode ? 1 : 0, snap.allReady, snap.isCoordinator, snap.port, snap.transportPeers,
+        snap.room, snap.selfAccepted, snap.ready, snap.arMode ? 1 : 0, snap.rounds || 3, snap.allReady, snap.isCoordinator, snap.port, snap.transportPeers,
         snap.pendingStart ? snap.pendingStart.matchId + ':' + snap.pendingStart.localStartAt : '',
-        snap.roster.map((p) => p.id + '~' + p.name + '~' + p.color + '~' + p.weapon + '~' + (p.ready ? 1 : 0) + '~' + (p.arMode ? 1 : 0) + '~' + p.joinTs).join('|'),
+        snap.roster.map((p) => p.id + '~' + p.name + '~' + p.color + '~' + p.weapon + '~' + (p.ready ? 1 : 0) + '~' + (p.arMode ? 1 : 0) + '~' + (p.rounds || 3) + '~' + p.joinTs).join('|'),
         'W' + snap.waiting.map((p) => p.id + '~' + p.name).join('|')
       ].join('||');
       if (!force && sig === this._lastSig) return;

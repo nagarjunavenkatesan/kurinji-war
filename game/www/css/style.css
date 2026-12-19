@@ -480,15 +480,31 @@ tr.self-row td { color: var(--cyan); font-weight: 700; }
 }
 .ar-target-box.locked .atb-c { border-width: 3.5px; }
 
-/* ---- High-contrast 2-Hue Optical Tag Beacon (10-player unique ID!) ---- */
-.ar-beacon-frame {
-  position: fixed; inset: 0; z-index: 13;
-  pointer-events: none !important;
-  border: 10px solid var(--beacon-top, #00e5ff);
-  border-bottom-color: var(--beacon-bot, #ff2e4c);
-  box-shadow: inset 0 18px 34px -10px var(--beacon-top, #00e5ff), inset 0 -18px 34px -10px var(--beacon-bot, #ff2e4c);
-  opacity: 0.9;
+/* ---- Lobby rounds selector (AR & VR matches) ---- */
+.lobby-rounds {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin: 4px 0 6px;
 }
+.rounds-lbl {
+  font-family: var(--ff-h); font-size: 10px; font-weight: 700;
+  letter-spacing: 0.12em; color: var(--cyan); margin-right: 4px;
+}
+.round-chip {
+  min-width: 34px; height: 28px; padding: 0 10px;
+  border-radius: 14px; border: 1px solid rgba(79, 216, 255, 0.35);
+  background: rgba(12, 22, 46, 0.85); color: #cbd5e1;
+  font-family: var(--ff-h); font-size: 11px; font-weight: 700;
+  cursor: pointer;
+}
+.round-chip.active {
+  background: linear-gradient(135deg, #00c6ff, #0072ff);
+  color: #fff; border-color: #6fd6ff;
+  box-shadow: 0 0 10px rgba(0, 198, 255, 0.45);
+}
+.round-chip:disabled { opacity: 0.55; cursor: default; }
+
+/* ---- Optional team-color edge beacon (disabled by default in AR) ---- */
+.ar-beacon-frame { display: none; }
 .ar-beacon-band { position: absolute; left: 0; right: 0; height: 14px; pointer-events: none !important; }
 .ar-beacon-band.top { top: 0; background: var(--beacon-top, #00e5ff); }
 .ar-beacon-band.bot { bottom: 0; background: var(--beacon-bot, #ff2e4c); }

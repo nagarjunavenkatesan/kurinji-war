@@ -116,6 +116,14 @@
 
     <div id="lobby-loadout" class="loadout-strip"></div>
 
+    <div id="lobby-rounds" class="lobby-rounds">
+      <span class="rounds-lbl">ROUNDS</span>
+      <button class="round-chip" data-r="1" onclick="KWUI.setLobbyRounds(1)">1</button>
+      <button class="round-chip active" data-r="3" onclick="KWUI.setLobbyRounds(3)">3</button>
+      <button class="round-chip" data-r="5" onclick="KWUI.setLobbyRounds(5)">5</button>
+      <button class="round-chip" data-r="7" onclick="KWUI.setLobbyRounds(7)">7</button>
+    </div>
+
     <div class="lobby-actions">
       <button id="btn-lobby-ar"    class="btn btn-secondary" onclick="KWUI.toggleLobbyAr && KWUI.toggleLobbyAr()">◉ AR MODE</button>
       <button id="btn-ready"       class="btn btn-primary"   onclick="KWUI.setReady()">READY UP</button>
@@ -134,7 +142,7 @@
       <div id="results-header" class="results-win" style="flex:1;text-align:center;margin-right:36px">VICTORY</div>
     </div>
     <table class="results-table">
-      <thead><tr><th>#</th><th>Player</th><th>K</th><th>D</th></tr></thead>
+      <thead><tr><th>#</th><th>Player</th><th>R</th><th>K</th><th>D</th></tr></thead>
       <tbody id="results-tbody"></tbody>
     </table>
     <div class="results-actions">
@@ -278,6 +286,7 @@
     <div id="hud-leader" class="hud-leader"></div>
 
     <div class="topbar-right">
+      <div id="hud-round-pill" class="hud-wave-pill" style="display:none">R 1/3</div>
       <div id="hud-wave" class="hud-wave-pill" style="display:none">WAVE 1</div>
       <div id="hud-score" class="hud-score">0 / 25</div>
       <button id="btn-scoreboard" class="hud-round-btn" title="Scoreboard">

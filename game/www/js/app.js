@@ -31,7 +31,13 @@
     opticalTags: {},       // playerId -> { code, slot, topHex, botHex, topName, botName }
     remoteHp   : {},       // playerId -> confirmed HP (0..100) synced across pose + hit_ack
     lastRttMs  : 0,
-    earlyHits  : []        // hits arriving during final countdown ms (flushed on GO!)
+    earlyHits  : [],       // hits arriving during final countdown ms (flushed on GO!)
+    totalRounds: 3,
+    currentRound: 1,
+    roundTarget: 5,
+    roundWins  : {},       // playerId -> rounds won
+    roundKills : {},       // playerId -> kills in current round
+    roundBreak : false
   };
 
   // ------------------------------------------------------------------ engine + sound
@@ -59,7 +65,7 @@
       }
       if (match.mode === 'solo') {
         const ks = match.scores[match.selfId];
-        if (ks) ks.kills++;
+        if (ks) { ks.kills++; recordRoundKill(match.selfId); }
       }
       if (root.KWHud) {
         const codeTag = info.targetCode ? (info.targetCode + ' · ') : '';
@@ -99,7 +105,7 @@
               const vs = match.scores[c.victimId];
               const ks = match.scores[match.selfId];
               if (vs) vs.deaths++;
-              if (ks) ks.kills++;
+              if (ks) { ks.kills++; recordRoundKill(match.selfId); }
               const vName = vs ? vs.name : 'Enemy';
               const msg = S.formatKillMessage(KWUI.state.identity.name, vName, c.weapon, r.head, { isSelfKiller: true });
               if (root.KWHud) { root.KWHud.showKillPill(msg.pill, r.head); root.KWHud.showBanner(msg.banner); }
@@ -137,7 +143,7 @@
         // local player killed by bot
         engine.killLocal();
         match.scores[match.selfId] && match.scores[match.selfId].deaths++;
-        if (match.mode === 'solo') match.scores[d.by] && match.scores[d.by].kills++;
+        if (match.mode === 'solo' && match.scores[d.by]) { match.scores[d.by].kills++; recordRoundKill(d.by); }
         startRespawnCountdown(d.by, d.byName, d.weapon, d.head);
         if (sound) sound.death();
         KWUI.state.transport && KWUI.state.transport.vibrate(55);
@@ -150,7 +156,7 @@
       // bot vs bot kill in solo mode
       const ks = match.scores[killerId];
       const vs = match.scores[victimId];
-      if (ks) ks.kills++;
+      if (ks) { ks.kills++; recordRoundKill(killerId); }
       if (vs) vs.deaths++;
       addKillfeed(ks ? ks.name : '?', vs ? vs.name : '?', weapon, head);
       checkMatchOver();
@@ -186,7 +192,7 @@
         engine.remoteDeath(p.victim, p);
         const ks = match.scores[p.by];
         const vs = match.scores[p.victim];
-        if (ks) ks.kills++;
+        if (ks) { ks.kills++; recordRoundKill(p.by); }
         if (vs) vs.deaths++;
         const kName = ks ? ks.name : (p.byName || 'Enemy');
         const vName = vs ? vs.name : (p.victimName || 'Player');
@@ -273,7 +279,7 @@
         if (killed) {
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
           const attacker = match.scores[from];
-          if (attacker) attacker.kills++;
+          if (attacker) { attacker.kills++; recordRoundKill(from); }
           const kName = attacker ? attacker.name : (p.n || 'SHOOTER');
           const msg = S.formatKillMessage(kName, KWUI.state.identity.name, wid, !!p.head, { isSelfVictim: true });
           if (root.KWHud) { root.KWHud.showKillPill(msg.pill, !!p.head); root.KWHud.showBanner(msg.banner); }
@@ -326,7 +332,7 @@
         if (killed) {
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
           const attacker = match.scores[from];
-          if (attacker) attacker.kills++;
+          if (attacker) { attacker.kills++; recordRoundKill(from); }
           const kName = attacker ? attacker.name : (p.fromName || 'Enemy');
           const msg = S.formatKillMessage(kName, KWUI.state.identity.name, wid, hd, { isSelfVictim: true });
           if (root.KWHud) { root.KWHud.showKillPill(msg.pill, hd); root.KWHud.showBanner(msg.banner); }
@@ -352,22 +358,42 @@
   let lastMode = 'virtual';
   const powerState = { cool: 3, flash: 3, heat: 0, joyVisible: true, beaconOn: false };
 
+  function initRounds(total, lineup) {
+    const t = S.normalizeRounds ? S.normalizeRounds(total) : (Number(total) || 1);
+    match.totalRounds = t;
+    match.currentRound = 1;
+    match.roundTarget = t > 1 ? (S.ROUND_KILL_TARGET || 5) : S.SCORE_LIMIT;
+    match.roundWins = {};
+    match.roundKills = {};
+    match.roundBreak = false;
+    (lineup || []).forEach(function (pl) {
+      if (pl && pl.id) { match.roundWins[pl.id] = 0; match.roundKills[pl.id] = 0; }
+    });
+    updateRoundPill();
+  }
+
+  function updateRoundPill() {
+    const el = $('hud-round-pill');
+    if (!el) return;
+    if (match.mode === 'solo' && engine && engine.mode === 'ar' && !engine.arTagMode) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = '';
+    el.textContent = 'R ' + match.currentRound + '/' + match.totalRounds;
+  }
+
+  function recordRoundKill(killerId) {
+    if (!killerId) return;
+    match.roundKills[killerId] = (match.roundKills[killerId] || 0) + 1;
+  }
+
   function applyBeaconFrame(tag, fallbackCol) {
+    // Clean unobstructed AR screen — keep color border frame disabled!
     const frame = $('ar-beacon-frame');
-    const codeEl = $('ar-beacon-code');
-    const top = (tag && tag.topHex) || fallbackCol || '#00e5ff';
-    const bot = (tag && tag.botHex) || fallbackCol || '#ff2e4c';
-    if (frame) {
-      frame.style.display = powerState.beaconOn ? '' : 'none';
-      frame.style.setProperty('--beacon-col', top);
-      frame.style.setProperty('--beacon-top', top);
-      frame.style.setProperty('--beacon-bot', bot);
-    }
-    if (codeEl) {
-      codeEl.textContent = tag ? (tag.code + ' · ' + tag.topName + '/' + tag.botName) : 'BEACON';
-    }
+    if (frame) frame.style.display = 'none';
     const lbl = $('beacon-lbl');
-    if (lbl) lbl.textContent = powerState.beaconOn ? (tag ? tag.code + ' ON' : 'BEACON ON') : 'BEACON OFF';
+    if (lbl) lbl.textContent = 'BEACON OFF';
   }
 
   function toggleBeacon() {
@@ -576,6 +602,7 @@
     }
     match.lineup = engine.getSoloLineup();
     match.scores = S.buildScores(match.lineup);
+    initRounds(playMode === 'ar' ? 1 : (KWUI.state.lobbyRounds || 3), match.lineup);
     powerState.cool = 3; powerState.flash = 3; powerState.heat = 0;
     updatePowerBadges();
     KWUI.setScreen('match');
@@ -610,10 +637,10 @@
         root.KWVisionAR.setRosterPlayers(match.lineup, match.selfId);
       }
     }
-    // Auto-enable high-contrast 2-hue optical tag beacon on ALL phones in Online AR Tag Friends!
+    // Clean unobstructed rear camera in Online AR Tag Friends (NO colored border frame!).
+    powerState.beaconOn = false;
+    const bfClean = $('ar-beacon-frame'); if (bfClean) bfClean.style.display = 'none';
     if (engine.arTagMode) {
-      powerState.beaconOn = true;
-      applyBeaconFrame(match.opticalTags[match.selfId] || null, id.color || '#00e5ff');
       renderSquadHpStrip();
     } else {
       const sq = $('ar-squad-strip'); if (sq) sq.style.display = 'none';
@@ -622,8 +649,8 @@
       root.KWAr.setMode(playMode);
       if (playMode === 'ar') root.KWAr.init(document.getElementById('ar-video'));
     }
-    const bBtn = $('btn-beacon-toggle'); if (bBtn) bBtn.style.display = engine.arTagMode ? '' : 'none';
-    const fBtn = $('btn-full-tag'); if (fBtn) fBtn.style.display = engine.arTagMode ? '' : 'none';
+    const bBtn = $('btn-beacon-toggle'); if (bBtn) bBtn.style.display = 'none';
+    const fBtn = $('btn-full-tag'); if (fBtn) fBtn.style.display = 'none';
     const cSt = $('ar-cam-status');
     if (cSt) {
       cSt.style.display = engine.arTagMode ? '' : 'none';
@@ -647,6 +674,7 @@
       lineup   : match.lineup
     });
     match.scores = S.buildScores(match.lineup);
+    initRounds((info && info.rounds) || (KWUI.state && KWUI.state.lobbyRounds) || S.DEFAULT_ROUNDS || 3, match.lineup);
     powerState.cool = 3; powerState.flash = 3; powerState.heat = 0;
     updatePowerBadges();
 
@@ -704,8 +732,11 @@
   // ------------------------------------------------------------------ playing
   function beginPlaying() {
     match.state  = 'playing';
-    match.endsAt = performance.now() + S.MATCH_SECONDS * 1000;
+    const roundSec = match.totalRounds > 1 ? (S.ROUND_SECONDS || 120) : S.MATCH_SECONDS;
+    match.endsAt = performance.now() + roundSec * 1000;
     match.paused = false;
+    match.roundBreak = false;
+    updateRoundPill();
     engine.setLive(true);
     engine.setInputEnabled(true);
     // Flush any simultaneous hits that arrived during the final countdown milliseconds!
@@ -893,7 +924,10 @@
 
     // score
     const scEl = $('hud-score');
-    if (scEl) scEl.textContent = sc.kills + ' / ' + S.SCORE_LIMIT;
+    const rk = match.roundKills[match.selfId] != null ? match.roundKills[match.selfId] : sc.kills;
+    const rt = match.roundTarget || S.SCORE_LIMIT;
+    if (scEl) scEl.textContent = match.totalRounds > 1 ? (rk + ' / ' + rt + '  (W:' + (match.roundWins[match.selfId] || 0) + ')') : (sc.kills + ' / ' + S.SCORE_LIMIT);
+    updateRoundPill();
 
     // leader
     const sorted = S.sortedScores(match.scores, match.selfId);
@@ -959,14 +993,58 @@
     }).join('');
   }
 
-  // ------------------------------------------------------------------ match over check
+  // ------------------------------------------------------------------ match / round over check
   function checkMatchOver() {
-    if (match.state !== 'playing') return;
-    // score limit
-    const sorted = S.sortedScores(match.scores, match.selfId);
-    if (sorted.length && sorted[0].kills >= S.SCORE_LIMIT) { endMatch(); return; }
-    // time limit
-    if (match.endsAt && performance.now() >= match.endsAt) { endMatch(); return; }
+    if (match.state !== 'playing' || match.roundBreak) return;
+    if (match.mode === 'solo' && engine && engine.mode === 'ar' && !engine.arTagMode) {
+      if (match.endsAt && performance.now() >= match.endsAt) { endMatch(); }
+      return;
+    }
+    const target = match.roundTarget || S.SCORE_LIMIT;
+    let winnerId = '';
+    let bestRk = -1;
+    Object.keys(match.scores || {}).forEach(function (id) {
+      const k = match.roundKills[id] || 0;
+      if (k > bestRk) { bestRk = k; winnerId = id; }
+    });
+    const hitTarget = winnerId && bestRk >= target;
+    const timeUp = !!(match.endsAt && performance.now() >= match.endsAt);
+    if (!hitTarget && !timeUp) return;
+
+    if (winnerId) match.roundWins[winnerId] = (match.roundWins[winnerId] || 0) + 1;
+    const wName = (winnerId && match.scores[winnerId]) ? match.scores[winnerId].name : 'Draw';
+
+    if (match.currentRound < match.totalRounds) {
+      match.roundBreak = true;
+      match.state = 'countdown';
+      engine.setLive(false);
+      engine.setInputEnabled(false);
+      const finished = match.currentRound;
+      if (root.KWHud) root.KWHud.showBanner('ROUND ' + finished + ' WINNER: ' + wName.toUpperCase());
+      KWUI.showToast('Round ' + finished + ' won by ' + wName + ' — starting Round ' + (finished + 1) + '/' + match.totalRounds, 2400);
+      setTimeout(function () {
+        if (match.state === 'over' || match.state === 'idle') return;
+        match.currentRound++;
+        Object.keys(match.roundKills).forEach(function (id) { match.roundKills[id] = 0; });
+        if (engine) {
+          const sp = engine.arTagMode ? { x: 0, z: 0, yaw: 0 } : S.SPAWN_POINTS[0];
+          engine.respawnLocal(sp);
+          if (engine.avatars) {
+            engine.avatars.forEach(function (av) {
+              av.hp = 100; av.alive = true;
+              if (root.KWAvatars && root.KWAvatars.refreshNameplate) root.KWAvatars.refreshNameplate(av, true);
+            });
+          }
+        }
+        Object.keys(match.remoteHp).forEach(function (id) { match.remoteHp[id] = 100; });
+        if (engine && engine.arTagMode) renderSquadHpStrip();
+        if (match.mc) match.mc.sendRespawn();
+        match.roundBreak = false;
+        beginCountdown();
+      }, 2400);
+      return;
+    }
+    endMatch();
   }
 
   function endMatch() {
@@ -1014,13 +1092,22 @@
     if (!el) return;
     showHUD(false);
     KWUI.setScreen('results');
-    const sorted = S.sortedScores(match.scores, match.selfId);
+    const sorted = S.sortedScores(match.scores, match.selfId).map(function (s) {
+      return Object.assign({}, s, { roundWins: match.roundWins[s.id] || 0 });
+    }).sort(function (a, b) {
+      if (match.totalRounds > 1 && b.roundWins !== a.roundWins) return b.roundWins - a.roundWins;
+      if (b.kills !== a.kills) return b.kills - a.kills;
+      return a.deaths - b.deaths;
+    });
     const me = sorted.find(function(s){ return s.isSelf; });
     const winner = sorted[0];
     const isVictory = me && winner && me.id === winner.id;
 
     const hdr = $('results-header');
-    if (hdr) { hdr.textContent = isVictory ? 'VICTORY' : 'DEFEAT'; hdr.className = isVictory ? 'results-win' : 'results-loss'; }
+    if (hdr) {
+      hdr.textContent = (isVictory ? 'VICTORY' : 'DEFEAT') + (match.totalRounds > 1 ? (' · ' + match.totalRounds + ' ROUNDS') : '');
+      hdr.className = isVictory ? 'results-win' : 'results-loss';
+    }
 
     const tbody = $('results-tbody');
     if (tbody) {
@@ -1028,6 +1115,7 @@
         return '<tr class="' + (s.isSelf ? 'self-row' : '') + '">'
           + '<td>' + (i+1) + '</td>'
           + '<td><span style="color:' + esc(s.color) + '">●</span> ' + esc(s.name) + (s.bot?' 🤖':'') + '</td>'
+          + '<td>' + s.roundWins + '</td>'
           + '<td>' + s.kills + '</td>'
           + '<td>' + s.deaths + '</td>'
           + '</tr>';

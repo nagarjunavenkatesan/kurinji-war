@@ -13,7 +13,15 @@
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 10;
   const SCORE_LIMIT = 25;
+  const ROUND_OPTIONS = [1, 3, 5, 7];
+  const DEFAULT_ROUNDS = 3;
+  const ROUND_KILL_TARGET = 5;
+  const ROUND_SECONDS = 120; // 2 min per round in multi-round matches (5 min when 1 round)
   const MATCH_SECONDS = 300;
+  function normalizeRounds(n) {
+    const v = Math.floor(Number(n) || DEFAULT_ROUNDS);
+    return ROUND_OPTIONS.indexOf(v) >= 0 ? v : DEFAULT_ROUNDS;
+  }
   const RESPAWN_MS = 3000;
   const COUNTDOWN_MS = 3300;
 
@@ -468,6 +476,9 @@
     MIN_PLAYERS: MIN_PLAYERS,
     MAX_PLAYERS: MAX_PLAYERS,
     SCORE_LIMIT: SCORE_LIMIT,
+    ROUND_OPTIONS: ROUND_OPTIONS, DEFAULT_ROUNDS: DEFAULT_ROUNDS,
+    ROUND_KILL_TARGET: ROUND_KILL_TARGET, ROUND_SECONDS: ROUND_SECONDS,
+    normalizeRounds: normalizeRounds,
     MATCH_SECONDS: MATCH_SECONDS,
     RESPAWN_MS: RESPAWN_MS,
     COUNTDOWN_MS: COUNTDOWN_MS,
