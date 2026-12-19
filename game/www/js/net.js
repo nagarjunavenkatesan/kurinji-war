@@ -914,6 +914,8 @@
       this.unsub = null;
       this.sent = 0; this.received = 0;
       this.maxPacketHint = 0;
+      this._pendingHits = new Map(); // hitId -> { timer, tries, sentAt, sendFn }
+      this.lastRttMs = 0;
     }
 
     start() {
@@ -924,6 +926,35 @@
     stop() {
       if (this.unsub) { try { this.unsub(); } catch (e) { /* ignore */ } }
       this.unsub = null;
+      this._clearPendingHits();
+    }
+
+    _clearPendingHits() {
+      this._pendingHits.forEach((entry) => {
+        if (entry && entry.timer) clearTimeout(entry.timer);
+      });
+      this._pendingHits.clear();
+    }
+
+    _trackPendingHit(hitId, sendFn) {
+      if (!hitId || typeof sendFn !== 'function') return;
+      if (this._pendingHits.has(hitId)) return;
+      const entry = { timer: null, tries: 1, sentAt: Date.now(), sendFn: sendFn };
+      const schedule = () => {
+        entry.timer = setTimeout(() => {
+          if (!this._pendingHits.has(hitId)) return;
+          if (entry.tries >= 3) {
+            this._pendingHits.delete(hitId);
+            return;
+          }
+          entry.tries++;
+          try { entry.sendFn(); } catch (e) { /* ignore */ }
+          schedule();
+        }, 220);
+        if (entry.timer && typeof entry.timer.unref === 'function') entry.timer.unref();
+      };
+      this._pendingHits.set(hitId, entry);
+      schedule();
     }
 
     _cb(name, a, b) {
@@ -982,8 +1013,16 @@
         if (!p || typeof p !== 'object' || p.m !== this.mc) return;
         const from = evt.from;
         if (!this.rosterIds.has(from) || from === this.selfId) return;
+        let rttMs = 0;
+        if (p.hitId && this._pendingHits.has(p.hitId)) {
+          const entry = this._pendingHits.get(p.hitId);
+          if (entry && entry.timer) clearTimeout(entry.timer);
+          rttMs = Math.max(0, Date.now() - (entry.sentAt || Date.now()));
+          this.lastRttMs = rttMs;
+          this._pendingHits.delete(p.hitId);
+        }
         this.received++;
-        this._cb('onHitAck', p, from);
+        this._cb('onHitAck', Object.assign({}, p, { rttMs: rttMs }), from);
       } else if (evt.type === 'peer_leave') {
         this._cb('onPeerGone', evt.id, evt.reason);
       }
@@ -1049,30 +1088,39 @@
     sendArTag(info, targetId) {
       const to = targetId || (info && info.to) || '';
       if (!validId(to) || !this.rosterIds.has(to) || to === this.selfId) return '';
-      return this.transport.sendTo(to, 'game/ar_tag', {
+      const hitId = String(info.hitId || ('ar-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 6)));
+      const payload = {
         e: 't', m: this.mc, s: this.selfId, to: to,
-        hitId: String(info.hitId || ''),
+        hitId: hitId,
         n: S.sanitizeName(info.name || ''),
         w: validWeapon(info.weapon) ? info.weapon : S.DEFAULT_WEAPON,
         c: validColor(info.color) ? info.color : '',
         conf: Math.max(0, Math.min(100, Math.round(Number(info.conf) || 0))),
         head: info.head ? 1 : 0,
         dmg: Math.max(1, Math.min(100, Math.round(Number(info.dmg) || 20)))
-      });
+      };
+      const sendFn = () => this.transport.sendTo(to, 'game/ar_tag', payload);
+      const mid = sendFn();
+      this._trackPendingHit(hitId, sendFn);
+      return mid;
     }
 
-    /** Routed, victim-authoritative hit claim: {hitId, weapon, bodyHits, headHits, splashDist?}. */
+    /** Routed, victim-authoritative hit claim with automatic retry until hit_ack! */
     sendHit(victimId, hit) {
       if (!validId(victimId) || !this.rosterIds.has(victimId) || victimId === this.selfId) return '';
       const wid = validWeapon(hit.weapon) ? hit.weapon : S.DEFAULT_WEAPON;
+      const hitId = String(hit.hitId || ('h-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 6)));
       const payload = {
-        hitId: String(hit.hitId || ''), m: this.mc, w: wid, weapon: wid,
+        hitId: hitId, m: this.mc, w: wid, weapon: wid,
         bodyHits: Math.max(0, Math.min(16, Math.floor(Number(hit.bodyHits) || 0))),
         headHits: Math.max(0, Math.min(16, Math.floor(Number(hit.headHits) || 0))),
         from: this.selfId, fromName: S.sanitizeName(hit.fromName || '')
       };
       if (hit.splashDist != null) payload.splashDist = S.round3(Math.max(0, Number(hit.splashDist) || 0));
-      return this.transport.sendTo(victimId, 'game/hit', payload);
+      const sendFn = () => this.transport.sendTo(victimId, 'game/hit', payload);
+      const mid = sendFn();
+      this._trackPendingHit(hitId, sendFn);
+      return mid;
     }
 
     /** Authoritative damage confirmation sent from victim back to attacker for instant HP bar & hitmarker sync. */

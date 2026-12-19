@@ -105,6 +105,70 @@
     };
   }
 
+  // ------------------------------------------------------------------ 10-player unique optical tag system (2-hue ordered pairs)
+  // 5 camera-safe, maximally separated HSV anchor hues (>= 50 deg apart on the hue wheel).
+  // Ordered pairs (top !== bottom) yield 5 x 4 = 20 unique IDs — double the 10-player cap!
+  const OPTICAL_HUES = [
+    { id: 'cyan',    name: 'CYAN',    hex: '#00e5ff', h: 186, r: 0,   g: 229, b: 255 },
+    { id: 'red',     name: 'RED',     hex: '#ff2e4c', h: 351, r: 255, g: 46,  b: 76  },
+    { id: 'green',   name: 'GREEN',   hex: '#1fe664', h: 141, r: 31,  g: 230, b: 100 },
+    { id: 'yellow',  name: 'YELLOW',  hex: '#ffe119', h: 52,  r: 255, g: 225, b: 25  },
+    { id: 'magenta', name: 'MAGENTA', hex: '#d938ff', h: 289, r: 217, g: 56,  b: 255 }
+  ];
+
+  // Ordered table of 10 most high-contrast, easy-to-read vertical (top, bottom) pairs
+  const OPTICAL_TAG_PAIRS = [
+    ['cyan',    'red'],     // P01
+    ['green',   'magenta'], // P02
+    ['yellow',  'cyan'],    // P03
+    ['red',     'green'],   // P04
+    ['magenta', 'yellow'],  // P05
+    ['cyan',    'yellow'],  // P06
+    ['red',     'magenta'], // P07
+    ['green',   'cyan'],    // P08
+    ['yellow',  'red'],     // P09
+    ['magenta', 'green']    // P10
+  ];
+  const OPTICAL_HUE_MAP = {};
+  OPTICAL_HUES.forEach(function (h) { OPTICAL_HUE_MAP[h.id] = h; });
+
+  /**
+   * Deterministically assigns every player in a lineup (up to 10) a UNIQUE slot ("P01".."P10")
+   * and a UNIQUE 2-hue optical pair (top, bottom). Every phone in the room sorts lineup the
+   * same way so ALL 10 phones agree 100% on who owns each optical code — zero collisions!
+   */
+  function assignOpticalTags(lineup) {
+    const sorted = (lineup || []).filter(function (p) { return p && p.id; }).slice().sort(function (a, b) {
+      const ta = Number(a.joinTs) || 0, tb = Number(b.joinTs) || 0;
+      if (ta !== tb) return ta - tb;
+      return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+    });
+    const byId = {};
+    sorted.forEach(function (p, idx) {
+      const pair = OPTICAL_TAG_PAIRS[idx % OPTICAL_TAG_PAIRS.length];
+      const top = OPTICAL_HUE_MAP[pair[0]] || OPTICAL_HUES[0];
+      const bot = OPTICAL_HUE_MAP[pair[1]] || OPTICAL_HUES[1];
+      const slot = idx + 1;
+      byId[p.id] = {
+        id: p.id,
+        name: sanitizeName(p.name),
+        slot: slot,
+        code: 'P' + (slot < 10 ? '0' : '') + slot,
+        topId: top.id,
+        topHex: top.hex,
+        topName: top.name,
+        topHue: top.h,
+        botId: bot.id,
+        botHex: bot.hex,
+        botName: bot.name,
+        botHue: bot.h,
+        pairKey: top.id + ':' + bot.id,
+        color: p.color || top.hex
+      };
+    });
+    return byId;
+  }
+
   // ------------------------------------------------------------------ palette / bots / spawns
   const PLAYER_COLORS = [
     '#ffb347', '#6fd6ff', '#9dff6b', '#ff6b9e', '#b79bff',
@@ -412,6 +476,8 @@
     WEAPON_ORDER: WEAPON_ORDER,
     DEFAULT_WEAPON: DEFAULT_WEAPON,
     PLAYER_COLORS: PLAYER_COLORS,
+    OPTICAL_HUES: OPTICAL_HUES, OPTICAL_TAG_PAIRS: OPTICAL_TAG_PAIRS, OPTICAL_HUE_MAP: OPTICAL_HUE_MAP,
+    assignOpticalTags: assignOpticalTags,
     BOT_NAMES: BOT_NAMES,
     SPAWN_POINTS: SPAWN_POINTS,
     clamp: clamp, lerp: lerp, round3: round3, lookYaw: lookYaw,

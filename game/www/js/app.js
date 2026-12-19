@@ -27,7 +27,10 @@
     respawnAt  : 0,
     deathInfo  : null,
     seenHits   : new Set(),
-    poseTimer  : 0
+    poseTimer  : 0,
+    opticalTags: {},       // playerId -> { code, slot, topHex, botHex, topName, botName }
+    remoteHp   : {},       // playerId -> confirmed HP (0..100) synced across pose + hit_ack
+    lastRttMs  : 0
   };
 
   // ------------------------------------------------------------------ engine + sound
@@ -46,10 +49,10 @@
       if (match.state !== 'playing') return;
       if (!info || !info.locked || (match.mode === 'online' && !info.targetId)) {
         if (root.KWHud) {
-          root.KWHud.showKillPill(
-            (info && info.reason === 'no_beacon') ? "AIM AT OPPONENT'S BEACON COLOR" : 'MISS — NOT AIMED AT OPPONENT',
-            false
-          );
+          const reasonMsg = (info && info.reason === 'ambiguous')
+            ? 'AMBIGUOUS — AIM AT 2-COLOR TAG'
+            : ((info && info.reason === 'no_beacon') ? "AIM AT OPPONENT'S 2-COLOR TAG" : 'MISS — NOT AIMED AT OPPONENT');
+          root.KWHud.showKillPill(reasonMsg, false);
         }
         return;
       }
@@ -58,12 +61,15 @@
         if (ks) ks.kills++;
       }
       if (root.KWHud) {
-        const lbl = info.targetName ? ('LOCKED · ' + info.targetName.toUpperCase()) : ('TAG! ' + info.conf + '%');
+        const codeTag = info.targetCode ? (info.targetCode + ' · ') : '';
+        const lbl = info.targetName
+          ? ('SHOT → ' + codeTag + info.targetName.toUpperCase() + (info.matchType === 'PAIR' ? ' [2-HUE]' : ''))
+          : ('TAG! ' + info.conf + '%');
         root.KWHud.showKillPill(lbl, !!info.head);
       }
       KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(25);
       if (match.mc && info.targetId) {
-        // Strictly routed ONLY to the exact aimed opponent (never broadcast to everyone!).
+        // Strictly routed ONLY to the exact aimed opponent, with automatic retry until hit_ack!
         match.mc.sendArTag({
           hitId: 'ar-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 6),
           name: KWUI.state.identity.name,
@@ -166,7 +172,13 @@
   // ------------------------------------------------------------------ match net callbacks
   function wireMatchNet(mc) {
     const cbs = {
-      onPose: function(pose, from) { engine.setRemotePose(from, pose); },
+      onPose: function(pose, from) {
+        engine.setRemotePose(from, pose);
+        if (from && pose && typeof pose.hp === 'number') {
+          match.remoteHp[from] = clamp(Math.round(pose.hp), 0, 100);
+          if (engine && engine.arTagMode) renderSquadHpStrip();
+        }
+      },
       onShot: function(p, from) { engine.remoteShot(from, p); },
       onBoom: function(p) { engine.remoteBoom(p); },
       onDeath: function(p, from) {
@@ -193,51 +205,63 @@
       },
       onRespawn: function(p, from) { engine.remoteRespawn(from); },
       onHitAck: function(p, from) {
-        // Victim confirmed exact damage & remaining HP -> update friend's nameplate bar + popup INSTANTLY!
+        // Victim confirmed exact damage & remaining HP -> update friend's nameplate + squad HP + popup INSTANTLY!
         if (!p || !engine) return;
         const vid = p.victim || from;
+        const newHp = clamp(Number(p.hp) || 0, 0, 100);
+        match.remoteHp[vid] = newHp;
+        if (p.rttMs > 0) match.lastRttMs = p.rttMs;
         const av = engine.avatars && engine.avatars.get(vid);
         if (av) {
-          av.hp = clamp(Number(p.hp) || 0, 0, 100);
+          av.hp = newHp;
           if (p.killed) engine.remoteDeath(vid, p);
           else if (root.KWAvatars && root.KWAvatars.refreshNameplate) root.KWAvatars.refreshNameplate(av, true);
         }
+        const tag = match.opticalTags[vid];
+        const vn = av ? av.name : (match.scores[vid] ? match.scores[vid].name : 'ENEMY');
         if (p.dmg > 0) {
           engine.showHitMarker(!!p.head, !!p.killed);
           if (root.KWHud && root.KWHud.showDamagePopup) root.KWHud.showDamagePopup(p.dmg, !!p.head, !!p.killed);
           if (sound) sound.hit(!!p.head);
+          if (root.KWHud && !p.killed && engine.arTagMode) {
+            const code = tag ? (tag.code + ' ') : '';
+            root.KWHud.showKillPill('HIT ' + code + vn + ' (-' + p.dmg + ' · ' + newHp + ' HP)', !!p.head);
+          }
         }
         if (p.killed && root.KWHud) {
-          const vn = av ? av.name : (match.scores[vid] ? match.scores[vid].name : 'ENEMY');
           const msg = S.formatKillMessage(KWUI.state.identity.name, vn, p.w || 'rifle', !!p.head, { isSelfKiller: true });
           root.KWHud.showKillPill(msg.pill, !!p.head);
           root.KWHud.showBanner(msg.banner);
         }
+        if (engine.arTagMode) renderSquadHpStrip();
       },
       onArTag: function(p, from) {
         if (match.state !== 'playing' || !engine || !engine.player.alive) return;
         if (p.hitId && match.seenHits.has(p.hitId)) return;
         if (p.hitId) match.seenHits.add(p.hitId);
-        const dmg = Math.max(8, Math.min(100, Number(p.dmg) || 20));
+        // Victim-authoritative AR Tag damage computed from the shared weapon table (anti-cheat!)
+        const wid = S.WEAPON_MAP[p.w] ? p.w : S.DEFAULT_WEAPON;
+        const wDef = S.WEAPON_MAP[wid];
+        const rawDmg = wDef ? Math.round(wDef.dmg * (p.head ? wDef.headMult : 1)) : (Number(p.dmg) || 20);
+        const dmg = Math.max(8, Math.min(S.maxDamage(wid) || 100, rawDmg));
         const before = engine.player.hp;
         engine.player.hp = clamp(engine.player.hp - dmg, 0, 100);
         const applied = Math.max(0, before - engine.player.hp);
         const killed = engine.player.hp <= 0;
         engine.hurtFrom(from, applied || dmg, !!p.head);
+        if (killed) engine.killLocal();
         match.poseTimer = 0;
         broadcastPose();
         if (match.mc && match.mc.sendHitAck) {
-          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: engine.player.hp, killed: killed, head: !!p.head, w: p.w || 'rifle' });
+          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: engine.player.hp, killed: killed, head: !!p.head, w: wid });
         }
         KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(45);
-        if (root.KWHud) root.KWHud.showKillPill('HIT BY ' + (p.n || 'SHOOTER') + ' (-' + dmg + ')', !!p.head);
+        if (root.KWHud) root.KWHud.showKillPill('HIT BY ' + (p.n || 'SHOOTER') + ' (-' + applied + ' · ' + engine.player.hp + ' HP)', !!p.head);
         if (killed) {
-          engine.killLocal();
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
           const attacker = match.scores[from];
           if (attacker) attacker.kills++;
           const kName = attacker ? attacker.name : (p.n || 'SHOOTER');
-          const wid = p.w || 'rifle';
           const msg = S.formatKillMessage(kName, KWUI.state.identity.name, wid, !!p.head, { isSelfVictim: true });
           if (root.KWHud) { root.KWHud.showKillPill(msg.pill, !!p.head); root.KWHud.showBanner(msg.banner); }
           startRespawnCountdown(from, kName, wid, !!p.head);
@@ -250,7 +274,14 @@
       },
       onHit: function(p, from) {
         // We are the victim: validate + apply (supports both `p.w` and `p.weapon`!)
-        if (p.hitId && match.seenHits.has(p.hitId)) return;
+        if (p.hitId && match.seenHits.has(p.hitId)) {
+          // Re-send ACK cleanly for retried packets without applying double damage!
+          if (match.mc && match.mc.sendHitAck) {
+            const widR = S.WEAPON_MAP[p.w] ? p.w : (S.WEAPON_MAP[p.weapon] ? p.weapon : S.DEFAULT_WEAPON);
+            match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, killed: engine.player.hp <= 0, head: p.headHits > 0, w: widR });
+          }
+          return;
+        }
         if (p.hitId) match.seenHits.add(p.hitId);
         if (match.seenHits.size > 400) {
           const arr = Array.from(match.seenHits);
@@ -267,6 +298,7 @@
         const killed = ep.hp <= 0;
         const hd = p.headHits > 0;
         engine.hurtFrom(from, applied || dmg, hd);
+        if (killed) engine.killLocal();
         // Send instant authoritative HIT ACK back to shooter AND force immediate pose broadcast!
         if (match.mc && match.mc.sendHitAck) {
           match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: ep.hp, killed: killed, head: hd, w: wid });
@@ -274,8 +306,7 @@
         match.poseTimer = 0;
         broadcastPose();
         KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(18);
-        if (killed && ep.alive) {
-          engine.killLocal();
+        if (killed) {
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
           const attacker = match.scores[from];
           if (attacker) attacker.kills++;
@@ -304,17 +335,71 @@
   let lastMode = 'virtual';
   const powerState = { cool: 3, flash: 3, heat: 0, joyVisible: true, beaconOn: false };
 
-  function toggleBeacon() {
-    powerState.beaconOn = !powerState.beaconOn;
+  function applyBeaconFrame(tag, fallbackCol) {
     const frame = $('ar-beacon-frame');
-    const col = (KWUI && KWUI.state && KWUI.state.identity && KWUI.state.identity.color) || '#00e5ff';
+    const codeEl = $('ar-beacon-code');
+    const top = (tag && tag.topHex) || fallbackCol || '#00e5ff';
+    const bot = (tag && tag.botHex) || fallbackCol || '#ff2e4c';
     if (frame) {
       frame.style.display = powerState.beaconOn ? '' : 'none';
-      frame.style.setProperty('--beacon-col', col);
+      frame.style.setProperty('--beacon-col', top);
+      frame.style.setProperty('--beacon-top', top);
+      frame.style.setProperty('--beacon-bot', bot);
+    }
+    if (codeEl) {
+      codeEl.textContent = tag ? (tag.code + ' · ' + tag.topName + '/' + tag.botName) : 'BEACON';
     }
     const lbl = $('beacon-lbl');
-    if (lbl) lbl.textContent = powerState.beaconOn ? 'BEACON ON' : 'BEACON OFF';
-    KWUI.showToast(powerState.beaconOn ? 'OPTICAL BEACON ON — friends lock faster!' : 'Optical beacon off', 1300);
+    if (lbl) lbl.textContent = powerState.beaconOn ? (tag ? tag.code + ' ON' : 'BEACON ON') : 'BEACON OFF';
+  }
+
+  function toggleBeacon() {
+    powerState.beaconOn = !powerState.beaconOn;
+    const myTag = match.opticalTags[match.selfId] || null;
+    const col = (KWUI && KWUI.state && KWUI.state.identity && KWUI.state.identity.color) || '#00e5ff';
+    applyBeaconFrame(myTag, col);
+    KWUI.showToast(powerState.beaconOn
+      ? ('OPTICAL TAG ' + (myTag ? (myTag.code + ' (' + myTag.topName + '/' + myTag.botName + ')') : 'ON') + ' — friends lock only YOU!')
+      : 'Optical beacon off', 1600);
+  }
+
+  function toggleFullTagCard() {
+    const card = $('ar-full-tag-card');
+    if (!card) return;
+    const show = card.style.display === 'none';
+    const myTag = match.opticalTags[match.selfId] || null;
+    const top = (myTag && myTag.topHex) || '#00e5ff';
+    const bot = (myTag && myTag.botHex) || '#ff2e4c';
+    card.style.display = show ? 'flex' : 'none';
+    card.style.setProperty('--beacon-top', top);
+    card.style.setProperty('--beacon-bot', bot);
+    const lbl = $('ar-full-tag-code');
+    if (lbl) lbl.textContent = myTag ? (myTag.code + ' · ' + KWUI.state.identity.name.toUpperCase()) : 'TAG CARD';
+  }
+
+  function renderSquadHpStrip() {
+    const strip = $('ar-squad-strip');
+    if (!strip) return;
+    if (match.mode !== 'online' || !engine || !engine.arTagMode) {
+      strip.style.display = 'none';
+      return;
+    }
+    const foes = (match.lineup || []).filter(function (p) { return p && p.id !== match.selfId; });
+    if (!foes.length) { strip.style.display = 'none'; return; }
+    strip.style.display = 'flex';
+    strip.innerHTML = foes.map(function (p) {
+      const t = match.opticalTags[p.id];
+      const hp = (match.remoteHp[p.id] != null) ? match.remoteHp[p.id] : 100;
+      const top = t ? t.topHex : (p.color || '#00e5ff');
+      const bot = t ? t.botHex : (p.color || '#ff2e4c');
+      const code = t ? t.code : 'P?';
+      const hpCol = hp > 55 ? '#22e578' : (hp > 25 ? '#ffb347' : '#ff4d5e');
+      return '<div class="sq-chip' + (hp <= 0 ? ' ko' : '') + '">'
+        + '<span class="sq-swatch" style="background:linear-gradient(180deg,' + esc(top) + ' 50%,' + esc(bot) + ' 50%)"></span>'
+        + '<span class="sq-txt">' + esc(code + ' ' + p.name.slice(0, 7)) + '</span>'
+        + '<span class="sq-hp" style="color:' + hpCol + '">' + (hp > 0 ? hp : 'KO') + '</span>'
+        + '</div>';
+    }).join('');
   }
 
   // ------------------------------------------------------------------ start AR Tag Friends (2-10 players multiplayer ONLY, not solo!)
@@ -423,6 +508,9 @@
     const cs = $('ar-cam-status'); if (cs) cs.style.display = 'none';
     const bb = $('btn-beacon-toggle'); if (bb) bb.style.display = 'none';
     const bf = $('ar-beacon-frame'); if (bf) bf.style.display = 'none';
+    const sq = $('ar-squad-strip'); if (sq) sq.style.display = 'none';
+    const ft = $('ar-full-tag-card'); if (ft) ft.style.display = 'none';
+    const fBtn = $('btn-full-tag'); if (fBtn) fBtn.style.display = 'none';
     powerState.beaconOn = false;
     powerState.joyVisible = true;
     document.body.classList.remove('joy-hidden');
@@ -489,6 +577,10 @@
     match.selfId  = info.selfId || id.id;
     match.lineup  = info.lineup || [];
     match.seenHits = new Set();
+    match.opticalTags = (S.assignOpticalTags ? S.assignOpticalTags(match.lineup) : {});
+    match.remoteHp = {};
+    match.lastRttMs = 0;
+    match.lineup.forEach(function (pl) { if (pl && pl.id) match.remoteHp[pl.id] = 100; });
     engine.setLive(false);
     engine.setInputEnabled(false);
     engine.setMode(playMode);
@@ -500,19 +592,20 @@
         root.KWVisionAR.setRosterPlayers(match.lineup, match.selfId);
       }
     }
-    // Auto-enable optical team-color beacon on all phones in Online AR Tag Friends so locks hit the EXACT aimed player!
+    // Auto-enable high-contrast 2-hue optical tag beacon on ALL phones in Online AR Tag Friends!
     if (engine.arTagMode) {
       powerState.beaconOn = true;
-      const bf = $('ar-beacon-frame');
-      if (bf) { bf.style.display = ''; bf.style.setProperty('--beacon-col', id.color || '#00e5ff'); }
-      const bl = $('beacon-lbl');
-      if (bl) bl.textContent = 'BEACON ON';
+      applyBeaconFrame(match.opticalTags[match.selfId] || null, id.color || '#00e5ff');
+      renderSquadHpStrip();
+    } else {
+      const sq = $('ar-squad-strip'); if (sq) sq.style.display = 'none';
     }
     if (root.KWAr) {
       root.KWAr.setMode(playMode);
       if (playMode === 'ar') root.KWAr.init(document.getElementById('ar-video'));
     }
     const bBtn = $('btn-beacon-toggle'); if (bBtn) bBtn.style.display = engine.arTagMode ? '' : 'none';
+    const fBtn = $('btn-full-tag'); if (fBtn) fBtn.style.display = engine.arTagMode ? '' : 'none';
     const cSt = $('ar-cam-status');
     if (cSt) {
       cSt.style.display = engine.arTagMode ? '' : 'none';
@@ -634,12 +727,24 @@
             box.style.setProperty('--target-col', vt.colorHex || '#ff4d5e');
             box.classList.toggle('locked', !!vt.inCrosshair);
           }
-          if (lbl) lbl.textContent = (vt.inCrosshair ? 'LOCKED · ' : '') + vt.label + ' ' + vt.conf + '%';
-          if (st) {
-            st.className = 'ar-cam-status' + (vt.inCrosshair ? ' locked' : '');
-            st.textContent = vt.inCrosshair ? ('◎ TARGET LOCKED · ' + vt.conf + '% — FIRE!') : '◉ SHOOTER SPOTTED — AIM CENTER';
+          if (lbl) {
+            const targetHp = (vt.targetId && match.remoteHp[vt.targetId] != null) ? (' · ' + match.remoteHp[vt.targetId] + ' HP') : '';
+            lbl.textContent = (vt.inCrosshair && vt.targetId ? 'LOCKED · ' : '') + vt.label + ' ' + vt.conf + '%' + targetHp;
           }
-          if (ch) ch.classList.toggle('target-lock', !!vt.inCrosshair);
+          if (st) {
+            const rtt = match.lastRttMs > 0 ? (' · ' + match.lastRttMs + 'ms') : '';
+            if (vt.inCrosshair && vt.targetId) {
+              st.className = 'ar-cam-status locked';
+              st.textContent = '◎ ' + (vt.targetCode ? vt.targetCode + ' ' : '') + (vt.targetName || 'TARGET').toUpperCase() + ' LOCKED' + rtt + ' — FIRE!';
+            } else if (vt.matchType === 'AMBIGUOUS') {
+              st.className = 'ar-cam-status';
+              st.textContent = '⚠ 2 PLAYERS OVERLAP — AIM AT 2-COLOR TAG';
+            } else {
+              st.className = 'ar-cam-status';
+              st.textContent = '◉ SPOTTED — AIM CENTER AT 2-COLOR TAG';
+            }
+          }
+          if (ch) ch.classList.toggle('target-lock', !!(vt.inCrosshair && vt.targetId));
         } else {
           // Hidden behind cover or out of frame -> IMMEDIATELY hide lock box!
           if (box) box.style.display = 'none';
@@ -936,6 +1041,9 @@
     const tb = $('ar-target-box'); if (tb) tb.style.display = 'none';
     const cs = $('ar-cam-status'); if (cs) cs.style.display = 'none';
     const bf = $('ar-beacon-frame'); if (bf) bf.style.display = 'none';
+    const sq = $('ar-squad-strip'); if (sq) sq.style.display = 'none';
+    const ft = $('ar-full-tag-card'); if (ft) ft.style.display = 'none';
+    const fBtn = $('btn-full-tag'); if (fBtn) fBtn.style.display = 'none';
     const bb = $('btn-beacon-toggle'); if (bb) bb.style.display = 'none';
     if (root.KWAr) root.KWAr.stopCamera();
     endMatch();
@@ -1099,6 +1207,7 @@
     recenterAr     : recenterAr,
     toggleJoystick : toggleJoystick,
     toggleBeacon   : toggleBeacon,
+    toggleFullTagCard: toggleFullTagCard,
     useCooldown    : useCooldownDevice,
     useFlashBang   : useFlashBang
   };

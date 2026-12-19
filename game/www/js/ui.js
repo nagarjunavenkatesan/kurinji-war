@@ -520,16 +520,22 @@
     if (rEl) {
       const thumbs = (root.KWArena && root.KWArena.getWeaponThumbnails) ? root.KWArena.getWeaponThumbnails() : {};
       const roster = snap.roster || [];
+      const tags = (S.assignOpticalTags ? S.assignOpticalTags(roster) : {});
       rEl.innerHTML = roster.map(function(p){
         const isSelf = p.id === me.id;
         const isCoord = p.id === snap.coordinator;
         const img = thumbs[p.weapon] ? '<img class="lobby-card-img" src="' + thumbs[p.weapon] + '" alt="' + esc(p.weapon) + '">' : '';
         const tag = isCoord ? 'HOST' : (p.ready ? 'READY' : 'WAIT');
+        const ot = tags[p.id];
+        const swStyle = ot
+          ? ('background:linear-gradient(180deg,' + esc(ot.topHex) + ' 50%,' + esc(ot.botHex) + ' 50%);border-radius:3px;width:9px;height:13px;')
+          : ('background:' + esc(p.color||'#888') + ';');
+        const idTxt = ot ? (ot.code + ' ') : '';
         return '<div class="lobby-card' + (isSelf?' self':'') + '">'
           + img
           + '<div class="lobby-card-foot">'
-          + '<span class="lobby-card-dot" style="background:' + esc(p.color||'#888') + '"></span>'
-          + '<span class="lobby-card-name">' + esc(p.name||'?') + (isSelf?' ★':'') + '</span>'
+          + '<span class="lobby-card-dot" style="' + swStyle + '"></span>'
+          + '<span class="lobby-card-name">' + esc(idTxt + (p.name||'?')) + (isSelf?' ★':'') + '</span>'
           + '<span class="lobby-card-tag' + (p.ready?' ready':'') + '">' + tag + '</span>'
           + '</div></div>';
       }).join('')

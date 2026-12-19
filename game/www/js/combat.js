@@ -116,13 +116,14 @@
         if (this.sound) this.sound.hit(isHead);
         this._cb('onArTagShot', {
           locked: true, weapon: w.id, dmg: dealtDmg, conf: vt.conf,
-          kind: vt.kind, color: vt.colorHex, head: isHead,
-          targetId: vt.targetId || '', targetName: vt.targetName || ''
+          kind: vt.kind, matchType: vt.matchType || 'COLOR', color: vt.colorHex, head: isHead,
+          targetId: vt.targetId || '', targetName: vt.targetName || '', targetCode: vt.targetCode || ''
         });
       } else {
-        // Opponent is NOT inside crosshair (aiming at wall/object/empty air) -> 0 damage dealt!
+        // Opponent is NOT uniquely locked inside crosshair -> 0 damage dealt!
         this._spawnTracer(muzzle, endPt, '#5a7a9a', 0.010, 0.045);
-        this._cb('onArTagShot', { locked: false, weapon: w.id, reason: (vt && vt.visible) ? 'no_beacon' : 'off_target' });
+        const reason = (vt && vt.matchType === 'AMBIGUOUS') ? 'ambiguous' : ((vt && vt.visible) ? 'no_beacon' : 'off_target');
+        this._cb('onArTagShot', { locked: false, weapon: w.id, reason: reason });
       }
       return;
     }

@@ -161,8 +161,25 @@
     <div id="ar-target-label" class="ar-target-label">SHOOTER LOCKED</div>
   </div>
 
-  <!-- Optional optical team-color beacon edge frame (helps friends' rear cameras lock onto you!) -->
-  <div id="ar-beacon-frame" class="ar-beacon-frame" style="display:none"></div>
+  <!-- High-contrast 2-Hue Optical Tag Beacon (unique ID per player in 2-10 player matches!) -->
+  <div id="ar-beacon-frame" class="ar-beacon-frame" style="display:none">
+    <div id="ar-beacon-top" class="ar-beacon-band top"></div>
+    <div id="ar-beacon-bot" class="ar-beacon-band bot"></div>
+    <span id="ar-beacon-code" class="ar-beacon-code">P01</span>
+  </div>
+
+  <!-- Full-screen 2-Hue Optical Tag Card (tap to flip bright face-to-face lock card!) -->
+  <div id="ar-full-tag-card" class="ar-full-tag-card" style="display:none" onclick="KWApp.toggleFullTagCard()">
+    <div class="ftc-half top"></div>
+    <div class="ftc-half bot"></div>
+    <div class="ftc-badge">
+      <div id="ar-full-tag-code" class="ftc-code">P01</div>
+      <div class="ftc-hint">TAP ANYWHERE TO CLOSE</div>
+    </div>
+  </div>
+
+  <!-- Live Squad HP + Optical Tag Strip (AR Tag Friends) -->
+  <div id="ar-squad-strip" class="ar-squad-strip" style="display:none"></div>
 
   <!-- Live rear-camera status pill -->
   <div id="ar-cam-status" class="ar-cam-status" style="display:none">● REAR CAM LIVE</div>
@@ -251,6 +268,9 @@
       </button>
       <button id="btn-beacon-toggle" class="hud-pill-btn" title="Screen Color Beacon" onclick="KWApp.toggleBeacon && KWApp.toggleBeacon()" style="display:none">
         ◉ <span id="beacon-lbl">BEACON OFF</span>
+      </button>
+      <button id="btn-full-tag" class="hud-pill-btn" title="Full-Screen 2-Color ID Card" onclick="KWApp.toggleFullTagCard && KWApp.toggleFullTagCard()" style="display:none">
+        ▦ <span>FULL TAG</span>
       </button>
       <div id="hud-timer" class="hud-timer">05:00</div>
     </div>
