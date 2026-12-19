@@ -46,13 +46,34 @@
 /* ---- reset ---- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
-  width: 100%; height: 100%; overflow: hidden;
+  width: 100%; height: 100%; height: 100dvh;
+  overflow: hidden;
   background: var(--navy);
   color: var(--text);
   font-family: var(--ff-b);
   font-size: 14px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   user-select: none; -webkit-user-select: none;
+}
+
+/* Unified crisp Android "←" back button across Home / Lobby / Results / Armory / Match HUD */
+.app-back-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 34px; flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(79, 216, 255, 0.45);
+  color: #ffffff;
+  font-family: var(--ff-h); font-size: 18px; font-weight: 800; line-height: 1;
+  cursor: pointer; touch-action: manipulation;
+  transition: transform 0.08s, background 0.12s;
+}
+.app-back-btn:active { transform: scale(0.90); background: rgba(79, 216, 255, 0.25); }
+.app-back-hud {
+  font-family: var(--ff-h); font-size: 17px; font-weight: 800; color: #ffffff;
+  border-color: rgba(79, 216, 255, 0.55);
 }
 
 /* ---- canvas (transparent for AR) ---- */
@@ -82,7 +103,9 @@ body.ar-camera-active #ar-camera {
 /* ---- screens ---- */
 .screen {
   position: fixed; inset: 0;
+  width: 100%; height: 100%; height: 100dvh;
   display: flex; align-items: center; justify-content: center;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   overflow-y: auto;
   z-index: 10;
 }
@@ -109,15 +132,16 @@ body.ar-camera-active #ar-camera {
 
 .home-wrap {
   position: relative; z-index: 1;
-  width: min(560px, 96vw);
-  display: flex; flex-direction: column; gap: 12px;
-  padding: 16px;
+  width: min(640px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 16px));
+  display: flex; flex-direction: column; gap: clamp(7px, 1.8vh, 12px);
+  padding: clamp(10px, 2.2vh, 16px);
   background: rgba(27,42,74,0.72);
   border: 1px solid #2f6bff33;
   border-radius: 16px;
   backdrop-filter: blur(12px);
   box-shadow: 0 0 60px #2f6bff18, inset 0 1px 0 #4fd8ff22;
-  max-height: 97vh; overflow-y: auto;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px);
+  overflow-y: auto;
 }
 
 .home-logo {
@@ -236,10 +260,12 @@ body.ar-camera-active #ar-camera {
 
 .lobby-wrap {
   position: relative; z-index: 1;
-  width: 100%; height: 100%;
+  width: 100%; height: 100%; height: 100dvh;
+  max-width: 100vw;
   display: flex; flex-direction: column;
-  padding: 10px 14px;
-  gap: 10px;
+  padding: max(env(safe-area-inset-top, 0px), 8px) max(env(safe-area-inset-right, 0px), 12px) max(env(safe-area-inset-bottom, 0px), 8px) max(env(safe-area-inset-left, 0px), 12px);
+  gap: clamp(6px, 1.5vh, 10px);
+  overflow-y: auto;
 }
 
 .lobby-topbar {
@@ -1271,18 +1297,50 @@ body.joy-hidden .touch-scope-left {
 ::-webkit-scrollbar-track { background: var(--navy2); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
-/* landscape compact — keep HUD gauges visible and cleanly sized */
+/* Responsive landscape rules — uniform frame layout on 16:9, 19.5:9, 20:9, compact & tall Android phones! */
 @media (max-height: 480px) and (orientation: landscape) {
-  .home-wrap, .lobby-wrap { padding: 8px; gap: 7px; }
+  .home-wrap, .lobby-wrap { padding: 8px 12px; gap: 6px; }
+  .logo-img { width: 38px; height: 38px; }
+  .logo-title { font-size: 16px; }
   .nearby-list { max-height: 70px; }
-  .hud-side-gauge { top: 42%; transform: translateY(-50%) scale(0.86); }
-  .hud-wepbar { bottom: 6px; padding: 3px 5px; }
+  .hud-side-gauge { top: 44%; transform: translateY(-50%) scale(0.84); }
+  .hud-wepbar { bottom: max(env(safe-area-inset-bottom, 0px), 6px); padding: 3px 5px; gap: 4px; }
   .wep-btn { min-width: 40px; height: 28px; font-size: 8px; padding: 0 6px; }
-  .fire-btn-large { width: 78px; height: 78px; }
+  .fire-btn-large { width: 76px; height: 76px; }
   .action-btn-round { width: 46px; height: 46px; }
-  .joy-zone { width: 102px; height: 102px; left: 12px; bottom: 12px; }
-  .joy-base { width: 96px; height: 96px; }
-  .touch-powerups { left: 120px; bottom: 44px; }
+  .scope-left-btn { width: 52px; height: 52px; }
+  .joy-zone {
+    width: 100px; height: 100px;
+    left: max(env(safe-area-inset-left, 0px), 12px);
+    bottom: max(env(safe-area-inset-bottom, 0px), 10px);
+  }
+  .joy-base { width: 92px; height: 92px; }
+  .touch-powerups {
+    left: calc(max(env(safe-area-inset-left, 0px), 12px) + 108px);
+    bottom: max(env(safe-area-inset-bottom, 0px), 42px);
+    gap: 6px;
+  }
+  .touch-scope-left {
+    left: max(env(safe-area-inset-left, 0px), 12px);
+    bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 108px);
+  }
+  .touch-btns-right {
+    right: max(env(safe-area-inset-right, 0px), 10px);
+    bottom: max(env(safe-area-inset-bottom, 0px), 10px);
+    gap: 7px;
+  }
+  .armory-stats-panel { width: min(260px, 34vw); padding: 8px 10px; gap: 5px; }
+  .arm-card { flex: 0 0 132px; height: 78px; }
+  .arm-card-img { height: 60px; }
+}
+@media (max-height: 365px) and (orientation: landscape) {
+  .hud-side-gauge { transform: translateY(-50%) scale(0.74); }
+  .hud-wepbar { transform: translateX(-50%) scale(0.90); transform-origin: center bottom; }
+  .fire-btn-large { width: 68px; height: 68px; }
+  .action-btn-round { width: 42px; height: 42px; }
+  .joy-zone { width: 88px; height: 88px; }
+  .joy-base { width: 82px; height: 82px; }
+  .touch-scope-left { bottom: calc(max(env(safe-area-inset-bottom, 0px), 8px) + 96px); }
 }
 
 /* ================================================================

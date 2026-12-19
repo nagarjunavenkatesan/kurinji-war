@@ -45,6 +45,7 @@
   <div class="home-wrap">
 
     <div class="home-logo">
+      <button class="app-back-btn" onclick="KWUI.switchGuest()" title="Back to Login">←</button>
       <img src="img/logo-128.png" alt="Kurinji War" class="logo-img">
       <div class="logo-title">KURINJI WAR</div>
       <div class="logo-sub">v1.0.0</div>
@@ -93,6 +94,7 @@
   <div class="lobby-wrap">
 
     <div class="lobby-top">
+      <button class="app-back-btn" onclick="KWUI.leaveRoom()" title="Back to Home">←</button>
       <span class="lobby-title">LOBBY</span>
       <span id="lobby-room-code" class="room-code"></span>
       <button class="btn-sm" onclick="KWUI.copyRoomCode()">COPY</button>
@@ -120,7 +122,10 @@
 <!-- ── RESULTS ───────────────────────────────────────────── -->
 <div id="screen-results" class="screen" style="display:none">
   <div class="results-wrap">
-    <div id="results-header" class="results-win">VICTORY</div>
+    <div style="display:flex;align-items:center;gap:10px;width:100%">
+      <button class="app-back-btn" onclick="KWUI.setScreen('home')" title="Back to Home">←</button>
+      <div id="results-header" class="results-win" style="flex:1;text-align:center;margin-right:36px">VICTORY</div>
+    </div>
     <table class="results-table">
       <thead><tr><th>#</th><th>Player</th><th>K</th><th>D</th></tr></thead>
       <tbody id="results-tbody"></tbody>
@@ -224,9 +229,10 @@
     </div>
   </div>
 
-  <!-- TOP BAR: Pause / Recenter / Wave & Timer / Score / Scoreboard -->
+  <!-- TOP BAR: Back / Pause / Recenter / Wave & Timer / Score / Scoreboard -->
   <div class="hud-topbar">
     <div class="topbar-left">
+      <button id="btn-back-match" class="hud-round-btn app-back-hud" title="Back" onclick="window.KWHandleBack && window.KWHandleBack()">←</button>
       <button id="btn-pause-match" class="hud-round-btn" title="Pause" onclick="KWApp.showPause()">
         <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
       </button>
@@ -357,7 +363,7 @@
 <div id="modal-armory" class="armory-screen" style="display:none">
   <div class="armory-bg-rays"></div>
   <div class="armory-topbar">
-    <button class="armory-back" onclick="KWUI.closeModal()">‹</button>
+    <button class="app-back-btn" onclick="KWUI.closeModal()" title="Back">←</button>
     <div class="armory-nav">
       <button class="armory-tab" onclick="KWUI.closeModal()">HOME</button>
       <button class="armory-tab active">ARMORY</button>
