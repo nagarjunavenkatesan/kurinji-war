@@ -48,8 +48,10 @@
         if (root.KWHud) root.KWHud.showKillPill('NO TARGET IN SIGHT — HIDDEN / BLOCKED', false);
         return;
       }
-      const ks = match.scores[match.selfId];
-      if (ks) ks.kills++;
+      if (match.mode === 'solo') {
+        const ks = match.scores[match.selfId];
+        if (ks) ks.kills++;
+      }
       if (root.KWHud) root.KWHud.showKillPill((info.kind === 'BEACON' ? 'OPTICAL ' : '') + 'TAG! ' + info.conf + '% LOCK', !!info.head);
       KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(25);
       if (match.mc) {
@@ -169,17 +171,23 @@
     mc.onRespawn = function(p, from)   { engine.remoteRespawn(from); };
     mc.onArTag   = function(p, from)   {
       if (match.state !== 'playing' || !engine || !engine.player.alive) return;
-      const dmg = Math.max(8, Math.min(60, Number(p.dmg) || 20));
+      const dmg = Math.max(8, Math.min(100, Number(p.dmg) || 20));
       engine.player.hp = clamp(engine.player.hp - dmg, 0, 100);
       engine.hurtFrom(from, dmg, !!p.head);
+      match.poseTimer = 0;
+      broadcastPose();
       KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(45);
       if (root.KWHud) root.KWHud.showKillPill('HIT BY ' + (p.n || 'SHOOTER') + ' (-' + dmg + ')', !!p.head);
       if (engine.player.hp <= 0) {
         engine.killLocal();
         match.scores[match.selfId] && match.scores[match.selfId].deaths++;
-        startRespawnCountdown(from, p.n || 'SHOOTER', p.w || 'rifle', !!p.head);
+        const attacker = match.scores[from];
+        if (attacker) attacker.kills++;
+        startRespawnCountdown(from, p.n || (attacker ? attacker.name : 'SHOOTER'), p.w || 'rifle', !!p.head);
         match.mc && match.mc.sendDeath({ by: from, w: p.w || 'rifle', head: !!p.head });
         if (sound) sound.death();
+        addKillfeed(attacker ? attacker.name : (p.n || 'SHOOTER'), KWUI.state.identity.name, p.w || 'rifle', !!p.head);
+        checkMatchOver();
       }
       updateHUD();
     };
@@ -206,12 +214,14 @@
         engine.killLocal();
         match.scores[match.selfId] && match.scores[match.selfId].deaths++;
         const attacker = match.scores[from];
+        if (attacker) attacker.kills++;
         const hd = p.headHits > 0;
         startRespawnCountdown(from, attacker ? attacker.name : (p.fromName || '?'), wid, hd);
         match.mc && match.mc.sendDeath({ by: from, w: wid, head: hd });
         if (sound) sound.death();
         KWUI.state.transport && KWUI.state.transport.vibrate(55);
         addKillfeed(attacker ? attacker.name : (p.fromName || '?'), KWUI.state.identity.name, wid, hd);
+        checkMatchOver();
       }
       updateHUD();
     };
@@ -414,7 +424,7 @@
   // ------------------------------------------------------------------ start online
   function startOnlineMatch(info) {
     const id = KWUI.state.identity;
-    const playMode = (KWUI.state && KWUI.state.lobbyAr) ? 'ar' : 'virtual';
+    const playMode = (info && info.arMode != null ? info.arMode : (KWUI.state && KWUI.state.lobbyAr)) ? 'ar' : 'virtual';
     lastMode = playMode;
     match.mode    = 'online';
     match.matchId = info.matchId || ('m-' + Date.now().toString(36));
@@ -1011,6 +1021,9 @@
   if (root.KWUI) {
     root.KWUI.toggleLobbyAr = function () {
       root.KWUI.state.lobbyAr = !root.KWUI.state.lobbyAr;
+      if (root.KWUI.state.lobby && root.KWUI.state.lobby.setArMode) {
+        root.KWUI.state.lobby.setArMode(root.KWUI.state.lobbyAr);
+      }
       const b = $('btn-lobby-ar');
       if (b) b.textContent = root.KWUI.state.lobbyAr ? '◉ AR MODE: ON' : '◫ VIRTUAL MODE';
       root.KWUI.showToast(root.KWUI.state.lobbyAr ? 'Online Lobby set to LIVE AR MODE!' : 'Online Lobby set to VIRTUAL ARENA', 1300);

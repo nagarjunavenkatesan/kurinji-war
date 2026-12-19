@@ -524,6 +524,15 @@
 
     // button states
     const isCoord = snap.coordinator === me.id;
+    const coordEntry = (snap.roster || []).find(function (p) { return p.id === snap.coordinator; });
+    if (!isCoord && coordEntry && typeof coordEntry.arMode === 'boolean') {
+      state.lobbyAr = coordEntry.arMode;
+    }
+    const arBtn = $('btn-lobby-ar');
+    if (arBtn) {
+      arBtn.textContent = state.lobbyAr ? '◉ AR MODE: ON' : '◫ VIRTUAL MODE';
+      arBtn.disabled = !isCoord && (snap.roster && snap.roster.length > 1);
+    }
     const myEntry = (snap.roster||[]).find(function(p){ return p.id === me.id; });
     const meReady  = myEntry && myEntry.ready;
 

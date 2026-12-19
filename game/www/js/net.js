@@ -351,6 +351,7 @@
       this.onNotice = opts.onNotice || function () {};
       this.peers = new Map();
       this.ready = false;
+      this.arMode = false;
       this.joinTs = 0;
       this.paused = true;
       this.started = false;
@@ -367,7 +368,7 @@
     _meRecord() {
       return {
         id: this.me.id, name: this.me.name, color: this.me.color, weapon: this.me.weapon,
-        ready: this.ready, joinTs: this.joinTs, ts: Date.now()
+        ready: this.ready, arMode: this.arMode, joinTs: this.joinTs, ts: Date.now()
       };
     }
 
@@ -430,6 +431,11 @@
       if (!this.paused && !this.pendingStart) { this._sendBeat(); this._changed(true); }
     }
 
+    setArMode(on) {
+      this.arMode = !!on;
+      if (!this.paused && !this.pendingStart) { this._sendBeat(); this._changed(true); }
+    }
+
     _onEvent(evt) {
       if (!evt) return;
       if (evt.type === 'data') {
@@ -440,6 +446,7 @@
           const rec = sanitizePlayer(p, p.id);
           if (!rec) return;
           rec.ready = !!p.ready;
+          rec.arMode = !!p.arMode;
           rec.joinTs = Number(p.joinTs) || 0;
           rec.lastSeen = Date.now();
           const prev = this.peers.get(rec.id);
@@ -473,11 +480,11 @@
       const coordinator = roster.length ? roster[0].id : null;
       const allReady = roster.length > 0 && roster.every((p) => !!p.ready);
       return {
-        room: this.room, me: this.me, ready: this.ready, selfAccepted: selfAccepted,
+        room: this.room, me: this.me, ready: this.ready, arMode: this.arMode, selfAccepted: selfAccepted,
         roster: roster, waiting: waiting, coordinator: coordinator, allReady: allReady,
         rosterSize: roster.length, max: MAX_LINEUP, port: this.port || 0,
         transportPeers: this.transportPeers.size, paused: this.paused,
-        pendingStart: this.pendingStart ? { matchId: this.pendingStart.matchId, localStartAt: this.pendingStart.localStartAt, coordinator: this.pendingStart.coordinator } : null,
+        pendingStart: this.pendingStart ? { matchId: this.pendingStart.matchId, localStartAt: this.pendingStart.localStartAt, coordinator: this.pendingStart.coordinator, arMode: !!this.pendingStart.arMode } : null,
         isCoordinator: coordinator === this.me.id
       };
     }
@@ -501,8 +508,8 @@
         id: p.id, name: S.sanitizeName(p.name), color: validColor(p.color) ? p.color : '#ffb347',
         weapon: validWeapon(p.weapon) ? p.weapon : S.DEFAULT_WEAPON
       }));
-      this.pendingStart = { matchId, mc, lineup, localStartAt: now + S.COUNTDOWN_MS, coordinator: this.me.id, ts: now, startAt: now + S.COUNTDOWN_MS };
-      const payload = { matchId, mc, lineup, startAt: now + S.COUNTDOWN_MS, ts: now, coordinator: this.me.id };
+      this.pendingStart = { matchId, mc, lineup, arMode: !!this.arMode, localStartAt: now + S.COUNTDOWN_MS, coordinator: this.me.id, ts: now, startAt: now + S.COUNTDOWN_MS };
+      const payload = { matchId, mc, lineup, arMode: !!this.arMode, startAt: now + S.COUNTDOWN_MS, ts: now, coordinator: this.me.id };
       this._startPayload = payload;
       this._lastStartSent = now;
       this.transport.broadcast('lobby/start', payload);
@@ -527,7 +534,7 @@
       }
       if (!lineup.length || !seen.has(this.me.id)) return; // not in the started roster
       const delay = S.clamp((Number(p.startAt) || 0) - (Number(p.ts) || 0), 500, 6000) || S.COUNTDOWN_MS;
-      this.pendingStart = { matchId: p.matchId, mc: p.mc, lineup, localStartAt: Date.now() + delay, coordinator: from, ts: Number(p.ts) || Date.now(), startAt: Number(p.startAt) || 0 };
+      this.pendingStart = { matchId: p.matchId, mc: p.mc, lineup, arMode: !!p.arMode, localStartAt: Date.now() + delay, coordinator: from, ts: Number(p.ts) || Date.now(), startAt: Number(p.startAt) || 0 };
       this._changed(true);
     }
 
@@ -554,7 +561,7 @@
           try {
             this.onStart({
               matchId: pending.matchId, mc: pending.mc, lineup: pending.lineup.map((p) => Object.assign({}, p)),
-              room: this.room, selfId: this.me.id, coordinator: pending.coordinator
+              room: this.room, selfId: this.me.id, coordinator: pending.coordinator, arMode: !!pending.arMode
             });
           } catch (e) { console.error('onStart', e); }
         } else if (this._startPayload && now - this._lastStartSent >= 420) {
@@ -586,9 +593,9 @@
     _changed(force) {
       const snap = this._snapshot();
       const sig = [
-        snap.room, snap.selfAccepted, snap.ready, snap.allReady, snap.isCoordinator, snap.port, snap.transportPeers,
+        snap.room, snap.selfAccepted, snap.ready, snap.arMode ? 1 : 0, snap.allReady, snap.isCoordinator, snap.port, snap.transportPeers,
         snap.pendingStart ? snap.pendingStart.matchId + ':' + snap.pendingStart.localStartAt : '',
-        snap.roster.map((p) => p.id + '~' + p.name + '~' + p.color + '~' + p.weapon + '~' + (p.ready ? 1 : 0) + '~' + p.joinTs).join('|'),
+        snap.roster.map((p) => p.id + '~' + p.name + '~' + p.color + '~' + p.weapon + '~' + (p.ready ? 1 : 0) + '~' + (p.arMode ? 1 : 0) + '~' + p.joinTs).join('|'),
         'W' + snap.waiting.map((p) => p.id + '~' + p.name).join('|')
       ].join('||');
       if (!force && sig === this._lastSig) return;

@@ -23,7 +23,8 @@
     opts = opts || {};
     this._clearAvatars();
     this._clearFx();
-    this.mode = 'online';
+    // Preserve 'ar' mode when launching Online AR Tag Friends so rear-camera stays visible!
+    if (!this.arTagMode) this.mode = 'online';
     this.botEnabled = false;
     this.selfId = opts.selfId;
     this.lineup = (opts.lineup || []).slice();
