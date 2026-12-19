@@ -1,129 +1,143 @@
-﻿# Kuriniji War â€” Local Rebrand Build + P2P Mesh Prototype
+<div align="center">
 
-This workspace contains two deliverables built from the official **Light Wars AR 8.0.0** Android release (`com.lasertag.lightwars`):
+![Kurinji War Hero Banner](images/banner.jpg)
 
-1. **A locally modified, rebranded installable build** â€” `KurinijiWar-Game-1.0.0.apk (new game APK)`.
-2. **A decentralized, hostless P2P mesh multiplayer prototype** â€” `p2p-mesh/` (standalone, tested; **not** injected into the compiled game â€” see the honest status below).
+# KURINJI WAR — AR Laser Tag Combat
+
+**Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
+
+[![Direct Download APK](https://img.shields.io/badge/DIRECT%20DOWNLOAD-APK%20v1.0.0%20(7.85%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
+[![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
+[![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
+
+### [⬇ Click Here to Directly Download KurinjiWar-Game-1.0.0.apk (7.85 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+
+</div>
 
 ---
 
-## 1. Kuriniji War rebrand build
+## Download & Install
 
-**SHA-256:** `2b0be36f68749b6d1b471d80acf2b7c4536e4bd76a836a30c3ce35c0d9221ec3`
+- **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
+- **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.85 MB` (`8,233,400` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `6add4ad31b4eb2677d5e93397562ffc0f04814d381300590f6542c98001d6095`
 
-### What changed
+### Install on Android Phone
+1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
+2. Open the downloaded file (enable *Install unknown apps* if prompted).
+3. Grant **Camera** and **Location** permissions when asked for rear-camera AR and 50 m nearby discovery.
 
-| Area | Change |
+Or install via ADB:
+```powershell
+adb install -r KurinijiWar-Game-1.0.0.apk
+```
+
+---
+
+## Game Preview
+
+<div align="center">
+  <img src="images/ar-gameplay.jpg" alt="Kurinji War AR Tag Concept Preview" width="76%" />
+  <img src="images/logo.png" alt="Kurinji War App Icon" width="21%" />
+</div>
+
+> *Concept art illustrating real-world rear-camera AR laser tag gameplay alongside the official Kurinji War app icon.*
+
+---
+
+## Game Modes
+
+| Mode | Players | How It Plays |
+|---|---|---|
+| **AR Tag Friends** | **2–10** (Real World) | Live **rear-camera viewfinder** with optical target lock (motion silhouette + phone/team-color beacon). **Strict no-wallhack hiding:** friends behind walls or cover are never shown and cannot be hit. Requires at least 2 players (max 10) — not solo. |
+| **AR Drones (Solo)** | Solo (1) | Close-to-mid-range **3D tactical drones** (`4.2 m – 7.1 m` around you in your real space) with Scout, Shield, Bomber variants and every 3rd wave an **APEX BOSS**. |
+| **Virtual Arena** | **2–10** Friends *(or Solo)* | Full 3D tactical arena with cover barriers, virtual movement joystick, jump, and instant respawns. Friends lobby requires 2–10 players; Solo Virtual stays available for 1-player practice. |
+
+---
+
+## Realistic 3D Arsenal & Interactive Armory (6 Weapons)
+
+All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger guards, `LatheGeometry` scopes, mechanical blowback slides/bolts/pumps, and procedural PBR materials (brushed titanium, gunmetal, polished chrome, copper barrel accents, sand-tan polymer, pearl grips, carbon weave, stippled rubber).
+
+- **Full-Screen 3D Armory:** Touch/mouse 360° rotatable 3D showcase on an emerald sunbeam stage, 16-tick segmented cyan stats (`DAMAGE`, `FIRE RATE`, `MAG`, `RELOAD`, `AIM`), **`▶ TRY`** instant test range button, and rarity-colored bottom carousel with live 3D weapon renders.
+- **Lobby 3D Gun Cards:** Every player in the room lobby appears on a navy card displaying a real 3D render of their equipped gun, color indicator, name, and `HOST` / `READY` / `WAIT` badge.
+- **Ballistic Firing FX:** 6-point star muzzle flashes, dynamic barrel `PointLight`, ejecting spinning brass casings, muzzle smoke puffs, tapered dual-layer tracers, and layered WebAudio SFX.
+
+| Weapon | Armory Codename | Rarity | Mode | DMG | Headshot | RPM | Mag | Range |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| **Pulse Pistol** | **VIPER** | Uncommon | Semi | 26 | 1.8× | 360 | 12 | 65 m |
+| **Vector Rifle** | **RATTLER** | Rare | Auto | 19 | 1.6× | 640 | 30 | 95 m |
+| **Arc SMG** | **ECHO** | Uncommon | Auto | 12 | 1.45× | 880 | 40 | 48 m |
+| **Scatter Shotgun** | **VEGA** | Rare | Semi | 11 × 8 | 1.25× | 82 | 6 | 30 m |
+| **Longshot Sniper** | **NOVA** | Epic | Semi | 88 | 2.1× | 44 | 5 | 200 m |
+| **Siege Launcher** | **HALCYON** | Legendary | Semi | 72 + Splash | 1.0× | 48 | 4 | 120 m |
+
+---
+
+## Controls & Tactical Power-Ups
+
+| Control | Function |
 |---|---|
-| Launcher label | `app_name` in `res/values/strings.xml` â†’ **Kuriniji War** (applies to every locale; confirmed by `aapt2 dump badging`: `application-label:'Kuriniji War'`) |
-| Android startup splash | `res/drawable/unity_static_splash.png` replaced (2340Ã—1080). Left side keeps the original gloved hand cut-out; right side is a new dark navy/cyan tactical panel reading **KURINIJI WAR** with a "TACTICAL AR COMBAT" tagline |
-| Adaptive launcher icon | `ic_launcher_foreground.png` / `ic_launcher_background.png` regenerated for every density (`ldpi` 81, `mdpi` 108, `hdpi` 162, `xhdpi` 216, `xxhdpi` 324, `xxxhdpi` 432): cyan reticle ring + angular white-cyan **K** monogram with orange accent on navy ray background |
-| Legacy icon | `mipmap-mdpi/app_icon.png` regenerated (96Ã—96 rounded icon) |
-| Splash window color | Already `#ff080e1d` (`staticSplashScreenBackgroundColor`) â€” matches the new splash, left as is |
+| **`FIRE`** *(large red button)* | Fire blaster (hold for full-auto weapons) |
+| **`AIM`** | Aim down sights / Sniper scope zoom |
+| **`VENT`** | Reload / vent weapon |
+| **`⇄ GUN`** & Bottom Bar | Cycle or jump directly to any of the 6 weapons |
+| **`JUMP`** | Jump in Virtual Arena |
+| **`COOL`** *(Cooldown Device)* | Instantly reset blaster heat to `0%` and refill magazine |
+| **`FLASH`** *(Flash Bang)* | Emit stun flash pulse that blinds nearby AR drones for `4.5 s` |
+| **`BEACON ON/OFF`** | Lights a glowing team-color edge frame on your phone so friends' rear cameras lock onto you faster in AR Tag Friends mode |
+| **`⌖ RECENTER`** | Recenter AR camera heading |
+| **`MOVE ON / WALK AR`** | Toggle between thumbstick movement and pure physical walk-around AR |
 
-Previews: `work/branding/preview_splash.png`, `work/branding/preview_icon.png`, `work/branding/icon_composite_432.png`.
-Generator script: `work/branding` outputs are produced by `%LOCALAPPDATA%\Temp\opencode\lw\make_branding.py` (PIL).
-
-### What did NOT change
-
-- Package ID remains `com.lasertag.lightwars`, versionCode `65`, versionName `8.0.0`, minSdk `34` (Android 14), targetSdk `36`, **arm64-v8a only**.
-- Firebase/Google config, billing, and all game code/assets are untouched: `global-metadata.dat`, `data.unity3d`, `libil2cpp.so`, `datapack.unity3d`, scripts and Unity assemblies are byte-identical to the official APK. Backend compatibility with the original Firebase project is preserved.
-- **In-game runtime branding is not rebranded.** The Unity title/menu UI is drawn at runtime by compiled IL2CPP code whose `global-metadata.dat` is encrypted (15.4 MB high-entropy blob; no plaintext header/strings). No title/logo textures exist in the asset packs to swap. Inside the running game, menus/text will still say "Light Wars AR" (and the Unity launch loader may show original art). Changing that requires decrypted metadata/source or a full runtime hook, not resource edits. The launcher, system splash, and icon **are** rebranded.
-
-### Signing and install
-
-All three split APKs are re-signed with the same local keystore so Android accepts them as one app:
-
-- Keystore: `work\kuriniji-war.keystore` (PKCS12)
-- Alias: `kuriniji` â€” store/key password: `kurinijiwar`
-- Certificate DN: `CN=Kuriniji War, OU=Local Mod, O=Kuriniji War, L=Local, ST=Local, C=IN`
-- Certificate SHA-256: `26:38:64:63:60:11:3D:D9:9F:85:7A:23:37:7D:1F:A5:E0:EF:7B:14:80:3E:26:BD:68:81:19:38:74:22:BC:CB`
-- Schemes: APK Signature Scheme v2 + v3 present on all splits; `apksigner verify` reports **Verifies** for base, config split, and asset pack.
-
-Because the signing key differs from the official release, **uninstall the official Light Wars AR first**:
-
-```powershell
-adb uninstall com.lasertag.lightwars
-```
-
-Install options:
-
-- **- **ADB (splits already extracted):**
-
-```powershell
-adb install-multiple `
-  "C:\Users\HP\Music\kuriniji war\dist\KurinijiWar-8.0.0-splits\com.lasertag.lightwars.apk" `
-  "C:\Users\HP\Music\kuriniji war\dist\KurinijiWar-8.0.0-splits\config.arm64_v8a.apk" `
-  "C:\Users\HP\Music\kuriniji war\dist\KurinijiWar-8.0.0-splits\UnityDataAssetPack.apk"
-```
-
-Requirements: **arm64 Android 14+ device**. The available AVD (`Pixel_10`, x86_64 API 36.1) cannot run arm64-only native libraries, so on-device launch was not runtime-tested; static verification (manifest, label, icons/splash inside the APK, signatures, zip integrity) passed. See `docs/BUILD_REPORT.md` for the full evidence.
+**HUD Indicators:** Vertical HP & Ammo segmented gauges, live blaster Heat %, dynamic crosshair with red target-lock brackets, hitmarker X (gold on headshots/kills), floating damage popups (`-26`, `CRIT -47`, `ELIM`), killfeed pills, hurt vignette, and 360° off-screen arrows (AR Drones mode).
 
 ---
 
-## 2. Decentralized P2P mesh multiplayer
+## Guest Login & Private Rooms
 
-> **Honest status:** The shipped game has **no working P2P mesh** and its multiplayer is cloud-backed Firebase private rooms. Full in-game integration is not achievable by editing this compiled APK: it is IL2CPP with encrypted metadata and no P2P transport library. What is delivered instead is a **working, tested, standalone P2P mesh transport prototype + architecture and Unity integration plan** in `p2p-mesh/`.
-
-### What was built (`p2p-mesh/`)
-
-A zero-dependency Node.js UDP mesh transport implementing the requested architecture:
-
-- **No central server / no host** â€” every peer is equal, partial-mesh relay works across multiple hops.
-- **Room-code encrypted** â€” 4-letter room code â†’ scrypt 256-bit key â†’ AES-256-GCM on every datagram; different room codes cannot read/inject/join; tamper rejected.
-- **LAN discovery + manual seeds** â€” UDP multicast `239.255.77.88:42421` (verified working between two local processes) plus `addSeed(host, port)` bootstrap.
-- **Controlled flooding for broadcasts** â€” TTL, split horizon, 8-byte message-id dedupe â†’ exactly-once per peer even with cycles.
-- **Routed + acknowledged messages** â€” `sendTo(peerId, topic, payload)` returns a promise resolving on ack or timeout, works over relays.
-- **Hostless replicated state** â€” LWW registers `(Lamport clock, peerId)` with deterministic tie-break and anti-entropy sync; partitions merge to identical state.
-- **Membership gossip** â€” split-horizon route table so stale membership cannot circulate loops; dead peers detected and routed around.
-
-### Verified results
-
-```
-Kuriniji War P2P mesh test suite (5 tests)
-
-PASS  room encryption: AES-256-GCM round-trip, room isolation and tamper rejection
-PASS  5-node line mesh: membership gossip, flooded broadcast, relayed messaging and state sync
-PASS  redundant links (triangle) do not duplicate or loop messages
-PASS  partitioned peers converge deterministically via LWW tie-break after merging
-PASS  different room codes never join or exchange data
-
-5 passed, 0 failed
-```
-
-`node demo.js` runs a 4-node line `Aâ€”Bâ€”Câ€”D` and shows hostless membership, LWW state convergence, acknowledged `Aâ†’D` delivery across 2 relays, deduplicated broadcast, and partition detection after stopping relay `B`. LAN multicast discovery was also verified live with two processes (`alpha`, `bravo`).
-
-### Run it
-
-```powershell
-cd "C:\Users\HP\Music\kuriniji war\p2p-mesh"
-node test.js
-node demo.js
-# LAN mode on multiple devices/processes in the same room:
-node demo.js --lan K7Q2 --id alpha
-node demo.js --lan K7Q2 --id bravo
-```
-
-### Why it is not inside the APK yet
-
-- Unity `6000.6.11f1` IL2CPP, `global-metadata.dat` encrypted â†’ no static managed-code patching.
-- No Photon / Mirror / Netcode / Unity Transport / WebRTC / LiteNetLib / Coherence managed assembly to reconfigure.
-- Multiplayer room flow is compiled into `LightWars.Runtime` (`LightWars.AR.RoomEngine`, `RoomMemory`, `RoomOpenAir`, `LightWars.Data.LobbyRoster`, `MatchModels`, `BattlefieldMatch`) backed by Firebase Auth/Firestore/Functions/private server rooms.
-- Putting the mesh into actual gameplay requires the original Unity source (or a netcode rewrite): a custom transport (WebRTC DataChannels or Unity Transport), port of `mesh.js`, mapping of pose/shots/hits/match state/AR anchors, and a native Android bridge; details, wire protocol and integration roadmap are in [`p2p-mesh/README.md`](p2p-mesh/README.md).
+- **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (auto-generates `Guest_XXXX` + unique peer ID) — no account or password required. Switch guest profiles anytime from Home via **`⇄ GUEST`**.
+- **50 Meter Nearby Discovery (4G/5G + Wi-Fi):** Uses **Geohash-5 + 8 neighbor buckets** over **TLS WebSocket MQTT (`wss://`)** combined with local **LAN UDP multicast/broadcast**, then filters strictly to **`5 m – 50 m`** via GPS/Network Haversine distance. Works even when one friend is on Jio 5G and the other is on Airtel 4G!
+- **Create Room / Join Room (2–10 Players Required):** Share the generated room code (`3W7H4`). Connects automatically over **Hybrid Cloud Relay** (EMQX → HiveMQ auto-failover) + **Offline LAN UDP Mesh** with message deduplication — works on **4G/5G Mobile Data, different Wi-Fi networks, AND offline hotspots**. Requires **at least 2 players (Max 10)** to start — cannot start solo.
 
 ---
 
-## Workspace map
+## Decentralized P2P LAN Mesh
 
-| Path | Contents |
+- **No central server / no host:** Every phone is an equal peer connected over encrypted UDP multicast (`239.255.77.88:42421`).
+- **Room-code encryption:** 4–8 character room code derives a 256-bit room key (AES-256-GCM authenticated encryption in the Node/Java mesh; isolated per room).
+- **Victim-authoritative damage:** Shooters send hit counts (`w` / `weapon`, `bodyHits`, `headHits`, `splashDist`); the target validates damage against the shared weapon table and broadcasts updated HP immediately.
+
+---
+
+## Honest Technical Notes
+
+- In **AR Tag Friends** mode, detection runs completely offline on the rear camera video (`128×96` offscreen canvas at ~19 Hz) combining camera-compensated motion silhouettes and bright phone/team-color beacon highlights. Because standard phone RGB cameras lack depth/LiDAR sensors, turning **`BEACON ON`** (or wearing a vivid team color) makes locking onto stationary friends far more reliable.
+- **Hybrid Connectivity:** Works across **4G/5G Mobile Data & different Wi-Fi networks** via TLS WebSocket MQTT Relay (`broker.emqx.io` → `broker.hivemq.com` auto-failover; hashed room tags, no personal data) **and** on offline **same Wi-Fi / hotspot** via native UDP multicast + broadcast mesh (`MulticastLock`).
+
+---
+
+## Automated Verification
+
+| Suite | Result | What It Verifies |
+|---|---|---|
+| `logic.test.js` | **10 / 10 PASS** | Weapons, room codes, 10-player roster cap, haversine distance, damage caps, scores, spawns |
+| `combat_hp.test.js` | **6 / 6 PASS** | `MatchNet` hit→HP decrease regression (`w` key), all 6 weapons killing at `0` HP, headshots, rocket splash, `AR TAG` hit delivery, blank wall hidden / beacon lock / zero ghost lock |
+| `room_50m.test.js` | **3 / 3 PASS** | `50 m` nearby filter (`28 m` in / `85 m` & `1 km` out), Create Room → Guest Join → roster sync → match start, `parseRoomInvite` (`CODE` & `CODE@IP:PORT`) |
+| `relay_hybrid.test.js` | **6 / 6 PASS** | CGNAT detection (`100.103.169.74`), MQTT v3.1.1 binary codec, geohash-5 overlap, 4G/5G 50 m nearby + room join, LAN/Cloud dedupe, HiveMQ broker failover |
+| `friends_e2e.test.js` | **1 / 1 PASS** | Full Play With Friends lifecycle incl. `MIN_PLAYERS = 2` enforcement, AR mode sync, combat, leave & rejoin |
+| `net.test.js` | **6 / 6 PASS** | 11-peer cap, all-ready start, coordinator rules, 1-player start blocked, poses/shots/hits/deaths/respawns |
+
+---
+
+## Repository Structure
+
+| Branch | Contents |
 |---|---|
-| `KurinijiWar-Game-1.0.0.apk (new game APK)` | Final rebranded XAPK (3 signed split APKs, same layout as original XAPK) |
-| `dist\KurinijiWar-8.0.0-splits\` | The 3 final signed APKs for `adb install-multiple` |
-| `dist\build-manifest.json` | Sizes, SHA-256 hashes, signer info |
-| `p2p-mesh\` | `mesh.js`, `test.js`, `demo.js`, `README.md`, `package.json` |
-| `docs\BUILD_REPORT.md` | Detailed RE findings, build pipeline, verification evidence, limitations |
-| `work\` | Original XAPK/splits, decoded apktool project, branding previews/generator output, build intermediates, keystore |
-| `work\branding\` | New splash/icon masters and previews |
+| **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`**, preview images, and documentation |
+| **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + tests + build script), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
 
-Original unmodified source: `work\LightWarsAR-8.0.0-original.xapk` (SHA-256 `780111d976e1f9584c7f02111b85feef333cdd1dc0fd8a24c34faad292995853`, 415,119,164 bytes).
-
+<div align="center">
+  <sub>Built for fast, local, real-world AR laser tag with friends.</sub>
+</div>
