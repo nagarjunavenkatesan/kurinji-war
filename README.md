@@ -21,8 +21,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.86 MB` (`8,241,592` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `044b9017513932093e72cdc6d5e47e251ba5586ac0276effe85c60b1f9d36378`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.86 MB` (`8,245,688` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `25d5d44346aaa05b132438e4e8bbdd8389b8210800e7ff9c0bfdffadf720258f`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
@@ -122,6 +122,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Suite | Result | What It Verifies |
 |---|---|---|
+| `bidirectional_hp.test.js` | **2 / 2 PASS** | `wireMatchNet` direct-callback regression, bidirectional `100 → 0` HP drop + `game/hit_ack` confirmation in both Virtual & AR Tag Friends |
 | `logic.test.js` | **10 / 10 PASS** | Weapons, room codes, 10-player roster cap, haversine distance, damage caps, scores, spawns |
 | `combat_hp.test.js` | **6 / 6 PASS** | `MatchNet` hit→HP decrease regression (`w` key), all 6 weapons killing at `0` HP, headshots, rocket splash, `AR TAG` hit delivery, blank wall hidden / beacon lock / zero ghost lock |
 | `room_50m.test.js` | **3 / 3 PASS** | `50 m` nearby filter (`28 m` in / `85 m` & `1 km` out), Create Room → Guest Join → roster sync → match start, `parseRoomInvite` (`CODE` & `CODE@IP:PORT`) |
