@@ -7,7 +7,7 @@
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
 
 [![Android APK](https://img.shields.io/badge/Android-APK%20v1.0.0-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](KurinijiWar-Game-1.0.0.apk)
-[![Size](https://img.shields.io/badge/Size-7.81%20MB-FFB347?style=for-the-badge)](#download--install)
+[![Size](https://img.shields.io/badge/Size-7.82%20MB-FFB347?style=for-the-badge)](#download--install)
 [![Multiplayer](https://img.shields.io/badge/P2P%20Mesh-No%20Server-22C55E?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
@@ -17,7 +17,7 @@
 
 ## Download & Install
 
-**[Download KurinjiWar-Game-1.0.0.apk](KurinijiWar-Game-1.0.0.apk)** (`7.81 MB` · Signed APK v1/v2/v3 · Android 7.0+)
+**[Download KurinjiWar-Game-1.0.0.apk](KurinijiWar-Game-1.0.0.apk)** (`7.82 MB` · Signed APK v1/v2/v3 · Android 7.0+)
 
 ### Install on Android Phone
 1. Tap **`KurinjiWar-Game-1.0.0.apk`** in this repository and press **Download**.
@@ -94,7 +94,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 - **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (auto-generates `Guest_XXXX` + unique peer ID) — no account or password required. Switch guest profiles anytime from Home via **`⇄ GUEST`**.
 - **50 Meter Nearby Discovery:** Scans for nearby players within a configurable **`5 m – 50 m`** radius (default **`50 m`**).
-- **Create Room / Join Room:** Host creates a private room code and shares it with friends. Join auto-uppercases room codes, displays live LAN mesh status and port, and auto-starts when everyone readies up (up to 10 players per room).
+- **Create Room / Join Room:** Host creates a private room code and shares it with friends. Joining auto-discovers friends on the same Wi-Fi/Hotspot via **UDP Multicast + Subnet Broadcast + `MulticastLock`**. If a strict router blocks discovery, tap **`INVITE`** in the lobby to share a direct **`CODE@IP:PORT`** invite link. Up to 10 players per room.
 
 ---
 
