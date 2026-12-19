@@ -100,14 +100,15 @@
       this._spawnShellCasing(ejectPt, basis.right, basis.up, basis.forward);
     }
 
-    // ---- STRICT REAL-WORLD REAR-CAMERA AR TAG MODE (ZERO BLIND HITS / NO WALLHACKS!) ----
+    // ---- AR TAG FRIENDS (3-Tier Reliable Hit Pipeline — works just like VR over live rear camera!) ----
+    // Priority 1: Real camera 2-hue optical pair / unique beacon lock inside crosshair -> exact targetId.
+    // Priority 2: 3D AR opponent avatar raycast (falls through below to EXACT same VR hit/ack pipeline!).
+    // Priority 3: 2-player real camera PERSON/SHOOTER lock inside crosshair (no beacon needed!).
     if (this.arTagMode && root.KWVisionAR) {
       const vt = root.KWVisionAR.getTarget();
-      // Strictly require a real opponent beacon locked directly inside the center crosshair!
-      const hasRosterTarget = !this._requireRosterTarget || !!(vt && vt.kind === 'BEACON' && vt.targetId);
-      const locked = !!(vt && vt.visible && vt.inCrosshair && hasRosterTarget);
-      const endPt = new THREE.Vector3().copy(basis.origin).addScaledVector(basis.forward, locked ? 7.5 : 22);
-      if (locked) {
+      const opticalLock = !!(vt && vt.visible && vt.inCrosshair && vt.kind === 'BEACON' && vt.targetId);
+      if (opticalLock) {
+        const endPt = new THREE.Vector3().copy(basis.origin).addScaledVector(basis.forward, 6.5);
         this._spawnTracer(muzzle, endPt, vt.colorHex || w.glow, 0.022, 0.09);
         this._spawnImpact(endPt, basis.forward.clone().negate(), '#ffd700', true);
         const isHead = (vt.ny < 0.42);
@@ -117,15 +118,41 @@
         this._cb('onArTagShot', {
           locked: true, weapon: w.id, dmg: dealtDmg, conf: vt.conf,
           kind: vt.kind, matchType: vt.matchType || 'COLOR', color: vt.colorHex, head: isHead,
-          targetId: vt.targetId || '', targetName: vt.targetName || '', targetCode: vt.targetCode || ''
+          targetId: vt.targetId, targetName: vt.targetName || '', targetCode: vt.targetCode || ''
         });
-      } else {
-        // Opponent is NOT uniquely locked inside crosshair -> 0 damage dealt!
-        this._spawnTracer(muzzle, endPt, '#5a7a9a', 0.010, 0.045);
-        const reason = (vt && vt.matchType === 'AMBIGUOUS') ? 'ambiguous' : ((vt && vt.visible) ? 'no_beacon' : 'off_target');
-        this._cb('onArTagShot', { locked: false, weapon: w.id, reason: reason });
+        return;
       }
-      return;
+
+      // Check 3D AR opponent hitbox raycast (same reliable engine as Virtual mode!)
+      let hits3D = false;
+      if (this.avatars && this.avatars.size > 0 && w.id !== 'launcher') {
+        const probe = this._castRay(basis.origin, basis.forward, w.range, true);
+        if (probe && probe.isAvatar) hits3D = true;
+      } else if (this.avatars && this.avatars.size > 0 && w.id === 'launcher') {
+        hits3D = true; // launcher always fires projectile into AR scene
+      }
+
+      // If not hitting a 3D avatar, allow 2-player real camera person lock (even with back of phone facing camera!)
+      if (!hits3D && this.avatars && this.avatars.size === 1 && vt && vt.visible && vt.inCrosshair) {
+        const soleAvatar = this.avatars.values().next().value;
+        if (soleAvatar && soleAvatar.alive) {
+          const endPt = new THREE.Vector3().copy(basis.origin).addScaledVector(basis.forward, 6.0);
+          this._spawnTracer(muzzle, endPt, w.glow, 0.022, 0.09);
+          this._spawnImpact(endPt, basis.forward.clone().negate(), '#ffd700', true);
+          const isHead = (vt.ny < 0.42);
+          const dealtDmg = Math.round(w.dmg * (isHead ? w.headMult : 1));
+          this.showHitMarker(isHead, false);
+          if (this.sound) this.sound.hit(isHead);
+          this._cb('onArTagShot', {
+            locked: true, weapon: w.id, dmg: dealtDmg, conf: vt.conf,
+            kind: vt.kind, matchType: 'PERSON', color: w.glow, head: isHead,
+            targetId: soleAvatar.id, targetName: soleAvatar.name, targetCode: ''
+          });
+          return;
+        }
+      }
+      // Otherwise fall through to the exact same VR raycast -> sendHit -> onHit -> hit_ack pipeline!
+      // (If aiming at a blank wall / empty air with no avatar & no person in sight -> 0 damage dealt!)
     }
 
     if (w.id === 'launcher') {

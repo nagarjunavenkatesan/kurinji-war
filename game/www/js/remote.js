@@ -36,16 +36,31 @@
     this.selfName = S.sanitizeName(selfP.name);
     this.selfColor = selfP.color || S.PLAYER_COLORS[0];
     this._resetLoadout(selfP.weapon || opts.weapon);
-    const sp = S.SPAWN_POINTS[((selfIdx < 0 ? 0 : selfIdx) % S.SPAWN_POINTS.length)];
+    const sp = this.arTagMode ? { x: 0, z: 0, yaw: 0 } : S.SPAWN_POINTS[((selfIdx < 0 ? 0 : selfIdx) % S.SPAWN_POINTS.length)];
     this.respawnLocal(sp);
 
-    for (let i = 0; i < this.lineup.length; i++) {
-      const pl = this.lineup[i];
-      if (!pl || pl.id === this.selfId) continue;
-      if (this.arTagMode) continue; // Strict NO-WALLHACK in live rear-camera AR Tag Friends mode!
-      const osp = S.SPAWN_POINTS[i % S.SPAWN_POINTS.length];
-      const av = this._makeAvatar({ id: pl.id, name: pl.name, color: pl.color, weapon: pl.weapon, isBot: false }, osp, this.time);
+    const foes = this.lineup.filter(function (pl) { return pl && pl.id !== this.selfId; }, this);
+    const tags = (S.assignOpticalTags ? S.assignOpticalTags(this.lineup) : {});
+    for (let i = 0; i < foes.length; i++) {
+      const pl = foes[i];
+      let osp;
+      if (this.arTagMode) {
+        // Place opponents on a close, realistic AR combat ring around the camera (6m)
+        // so you can aim and shoot them over the live rear camera JUST LIKE Virtual mode!
+        // With 2 players, your opponent stands directly ahead (angle=0 -> (0, -5.5)).
+        const radius = foes.length === 1 ? 5.5 : 6.5;
+        const ang = (i / Math.max(1, foes.length)) * Math.PI * 2;
+        const ox = Math.sin(ang) * radius;
+        const oz = -Math.cos(ang) * radius;
+        osp = { x: ox, z: oz, yaw: S.lookYaw(-ox, -oz) };
+      } else {
+        osp = S.SPAWN_POINTS[i % S.SPAWN_POINTS.length];
+      }
+      const tag = tags[pl.id];
+      const displayName = (this.arTagMode && tag) ? (tag.code + ' ' + pl.name) : pl.name;
+      const av = this._makeAvatar({ id: pl.id, name: displayName, color: pl.color, weapon: pl.weapon, isBot: false }, osp, this.time);
       av.hp = 100; av.alive = true;
+      av._arRingPos = this.arTagMode ? { x: osp.x, z: osp.z, yaw: osp.yaw } : null;
       AV.refreshNameplate(av, true);
     }
     this._cb('onWeaponChange', this.weapon);
@@ -94,9 +109,16 @@
   E.setRemotePose = function (id, pose) {
     const av = this.avatars.get(id);
     if (!av || av.isBot || !pose) return;
-    av.tx = pose.x; av.tz = pose.z; av.tyaw = pose.yaw; av.tpitch = pose.pitch;
-    if (Math.abs(av.x - pose.x) > 8 || Math.abs(av.z - pose.z) > 8) {
-      av.x = av.tx; av.z = av.tz; av._px = av.x; av._pz = av.z;
+    if (this.arTagMode && av._arRingPos) {
+      // Keep opponent anchored on the close 6m AR combat ring (no 53m teleport off-screen!)
+      // while live HP, alive state, weapon, and facing update instantaneously.
+      av.tx = av._arRingPos.x; av.tz = av._arRingPos.z;
+      av.tyaw = pose.yaw; av.tpitch = pose.pitch;
+    } else {
+      av.tx = pose.x; av.tz = pose.z; av.tyaw = pose.yaw; av.tpitch = pose.pitch;
+      if (Math.abs(av.x - pose.x) > 8 || Math.abs(av.z - pose.z) > 8) {
+        av.x = av.tx; av.z = av.tz; av._px = av.x; av._pz = av.z;
+      }
     }
     if (pose.n) {
       const nm = S.sanitizeName(pose.n);

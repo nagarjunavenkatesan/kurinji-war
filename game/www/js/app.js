@@ -742,6 +742,10 @@
         const video = document.getElementById('ar-video');
         const ownCol = (KWUI && KWUI.state && KWUI.state.identity && KWUI.state.identity.color) || '';
         const vt = root.KWVisionAR.analyze(video, now, ownCol);
+        const hs3d = engine.getHudState ? engine.getHudState() : null;
+        const locked3d = !!(hs3d && hs3d.targetLock);
+        const soleFoeLock = !!(engine.avatars && engine.avatars.size === 1 && vt && vt.visible && vt.inCrosshair);
+        const anyLock = !!(locked3d || (vt && vt.visible && vt.inCrosshair && vt.targetId) || soleFoeLock);
         const box = $('ar-target-box');
         const lbl = $('ar-target-label');
         const st  = $('ar-cam-status');
@@ -754,35 +758,35 @@
             box.style.width = (vt.nw * 100) + '%';
             box.style.height = (vt.nh * 100) + '%';
             box.style.setProperty('--target-col', vt.colorHex || '#ff4d5e');
-            box.classList.toggle('locked', !!vt.inCrosshair);
+            box.classList.toggle('locked', anyLock);
           }
           if (lbl) {
             const targetHp = (vt.targetId && match.remoteHp[vt.targetId] != null) ? (' · ' + match.remoteHp[vt.targetId] + ' HP') : '';
             lbl.textContent = (vt.inCrosshair && vt.targetId ? 'LOCKED · ' : '') + vt.label + ' ' + vt.conf + '%' + targetHp;
           }
-          if (st) {
-            const rtt = match.lastRttMs > 0 ? (' · ' + match.lastRttMs + 'ms') : '';
-            if (vt.inCrosshair && vt.targetId) {
-              st.className = 'ar-cam-status locked';
-              st.textContent = '◎ ' + (vt.targetCode ? vt.targetCode + ' ' : '') + (vt.targetName || 'TARGET').toUpperCase() + ' LOCKED' + rtt + ' — FIRE!';
-            } else if (vt.matchType === 'AMBIGUOUS') {
-              st.className = 'ar-cam-status';
-              st.textContent = '⚠ 2 PLAYERS OVERLAP — AIM AT 2-COLOR TAG';
-            } else {
-              st.className = 'ar-cam-status';
-              st.textContent = '◉ SPOTTED — AIM CENTER AT 2-COLOR TAG';
-            }
-          }
-          if (ch) ch.classList.toggle('target-lock', !!(vt.inCrosshair && vt.targetId));
         } else {
-          // Hidden behind cover or out of frame -> IMMEDIATELY hide lock box!
           if (box) box.style.display = 'none';
-          if (st) {
-            st.className = 'ar-cam-status clear';
-            st.textContent = '○ NO TARGET IN SIGHT (HIDDEN / CLEAR)';
-          }
-          if (ch) ch.classList.remove('target-lock');
         }
+        if (st) {
+          const rtt = match.lastRttMs > 0 ? (' · ' + match.lastRttMs + 'ms') : '';
+          if (vt && vt.inCrosshair && vt.targetId) {
+            st.className = 'ar-cam-status locked';
+            st.textContent = '◎ ' + (vt.targetCode ? vt.targetCode + ' ' : '') + (vt.targetName || 'TARGET').toUpperCase() + ' LOCKED' + rtt + ' — FIRE!';
+          } else if (locked3d) {
+            st.className = 'ar-cam-status locked';
+            st.textContent = '◎ TARGET IN SIGHT' + rtt + ' — FIRE!';
+          } else if (soleFoeLock) {
+            st.className = 'ar-cam-status locked';
+            st.textContent = '◎ OPPONENT IN CROSSHAIR' + rtt + ' — FIRE!';
+          } else if (vt && vt.visible && vt.matchType === 'AMBIGUOUS') {
+            st.className = 'ar-cam-status';
+            st.textContent = '⚠ 2 PLAYERS OVERLAP — AIM AT TARGET';
+          } else {
+            st.className = 'ar-cam-status clear';
+            st.textContent = '● AR LIVE — AIM AT OPPONENT & FIRE';
+          }
+        }
+        if (ch) ch.classList.toggle('target-lock', anyLock);
         const al = $('ar-radar-left'); if (al) al.style.display = 'none';
         const ar = $('ar-radar-right'); if (ar) ar.style.display = 'none';
       } else if (engine && engine.mode === 'ar' && root.KWAREnemies) {

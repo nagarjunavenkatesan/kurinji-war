@@ -815,7 +815,7 @@
     let targetLock = false;
     if (p.alive && this.inputEnabled) {
       const basis = this._aimBasis();
-      if (this.mode === 'ar' && root.KWAREnemies) {
+      if (this.mode === 'ar' && !this.arTagMode && root.KWAREnemies) {
         this._ray.set(basis.origin, basis.forward);
         targetLock = !!root.KWAREnemies.checkRaycast(this._ray);
       } else if (this.avatars && this.avatars.size > 0 && this._castRay) {
