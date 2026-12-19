@@ -100,27 +100,29 @@
       this._spawnShellCasing(ejectPt, basis.right, basis.up, basis.forward);
     }
 
-    // ---- STRICT REAL-WORLD REAR-CAMERA AR TAG MODE (NO WALLHACKS!) ----
+    // ---- STRICT REAL-WORLD REAR-CAMERA AR TAG MODE (ZERO BLIND HITS / NO WALLHACKS!) ----
     if (this.arTagMode && root.KWVisionAR) {
       const vt = root.KWVisionAR.getTarget();
-      const locked = !!(vt && vt.visible && vt.inCrosshair);
+      // Strictly require a real opponent beacon locked directly inside the center crosshair!
+      const hasRosterTarget = !this._requireRosterTarget || !!(vt && vt.kind === 'BEACON' && vt.targetId);
+      const locked = !!(vt && vt.visible && vt.inCrosshair && hasRosterTarget);
       const endPt = new THREE.Vector3().copy(basis.origin).addScaledVector(basis.forward, locked ? 7.5 : 22);
       if (locked) {
         this._spawnTracer(muzzle, endPt, vt.colorHex || w.glow, 0.022, 0.09);
         this._spawnImpact(endPt, basis.forward.clone().negate(), '#ffd700', true);
         const isHead = (vt.ny < 0.42);
         const dealtDmg = Math.round(w.dmg * (isHead ? w.headMult : 1));
-        this.showHitMarker(isHead || vt.kind === 'BEACON', false);
-        if (root.KWHud && root.KWHud.showDamagePopup) root.KWHud.showDamagePopup(dealtDmg, isHead, false);
-        if (this.sound) this.sound.hit(isHead || vt.kind === 'BEACON');
+        this.showHitMarker(isHead, false);
+        if (this.sound) this.sound.hit(isHead);
         this._cb('onArTagShot', {
           locked: true, weapon: w.id, dmg: dealtDmg, conf: vt.conf,
-          kind: vt.kind, color: vt.colorHex, head: isHead
+          kind: vt.kind, color: vt.colorHex, head: isHead,
+          targetId: vt.targetId || '', targetName: vt.targetName || ''
         });
       } else {
-        // Shooter is hidden behind cover or out of sight — NO fake hit!
+        // Opponent is NOT inside crosshair (aiming at wall/object/empty air) -> 0 damage dealt!
         this._spawnTracer(muzzle, endPt, '#5a7a9a', 0.010, 0.045);
-        this._cb('onArTagShot', { locked: false, weapon: w.id });
+        this._cb('onArTagShot', { locked: false, weapon: w.id, reason: (vt && vt.visible) ? 'no_beacon' : 'off_target' });
       }
       return;
     }

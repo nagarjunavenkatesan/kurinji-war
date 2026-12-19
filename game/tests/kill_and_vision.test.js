@@ -119,4 +119,32 @@ test('KWVisionAR rejects violent whip-pan camera shake', () => {
   assert.strictEqual(r.visible, false, 'whip-pan must not trigger fake shooter lock');
 });
 
+test('KWVisionAR rejects off-center opponent beacon (must aim reticle directly on target!)', () => {
+  const lineup = [
+    { id: 'alice',   name: 'Alice',   color: '#22e578' },
+    { id: 'bob',     name: 'Bob',     color: '#ff3b5c' },
+    { id: 'charlie', name: 'Charlie', color: '#00e5ff' }
+  ];
+  V.setRosterPlayers(lineup, 'alice');
+  V.reset();
+  V.setEnabled(true);
+  const video = { readyState: 4 };
+
+  // Bob's RED beacon is OFF TO THE LEFT (x: 10..34, far from center reticle x: 50..78)
+  const f = { data: makeFrame((x, y) => (x >= 10 && x <= 34 && y >= 32 && y <= 64) ? [255, 59, 92] : [90, 90, 95]) };
+  attachMockCanvas(f);
+  const off = V.analyze(video, 100, '#22e578');
+  assert.strictEqual(off.inCrosshair, false, 'off-center opponent MUST NOT lock crosshair');
+  assert.strictEqual(off.targetId, '', 'off-center opponent MUST NOT resolve targetId for firing');
+
+  // Now Bob moves dead-center under crosshair -> resolves strictly to bob!
+  f.data = makeFrame((x, y) => (x >= 52 && x <= 76 && y >= 32 && y <= 64) ? [255, 59, 92] : [90, 90, 95]);
+  const hit = V.analyze(video, 200, '#22e578');
+  assert.strictEqual(hit.visible, true);
+  assert.strictEqual(hit.inCrosshair, true);
+  assert.strictEqual(hit.targetId, 'bob', 'dead-center red beacon must resolve EXACTLY to bob');
+  assert.strictEqual(hit.targetName, 'Bob');
+  V.setRosterPlayers([], '');
+});
+
 console.log('\n' + passed + ' passed, 0 failed');

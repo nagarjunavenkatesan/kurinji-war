@@ -141,7 +141,7 @@ async function waitFor(cond, timeoutMs, stepMs) {
       hMc.sendPose({ x: 3.5, z: -4.2, yaw: 1.1, pitch: 0, hp: 100, alive: true, weapon: 'rifle', kills: 0, deaths: 0, name: 'Host', color: '#00e5ff' });
       hMc.sendShot({ weapon: 'rifle', origin: [0, 1.6, 0], tracers: [{ x: 3, y: 1.5, z: -4, victimId: 'friend2', head: true }], rocket: false });
       hMc.sendHit('friend2', { hitId: 'h1', weapon: 'sniper', bodyHits: 0, headHits: 1, fromName: 'Host' });
-      hMc.sendArTag({ name: 'Host', weapon: 'pistol', color: '#00e5ff', conf: 92, head: true, dmg: 47 });
+      hMc.sendArTag({ name: 'Host', weapon: 'pistol', color: '#00e5ff', conf: 92, head: true, dmg: 47 }, 'friend2');
       assert.ok(fGotPose && fGotPose.x === 3.5, 'friend received pose');
       assert.ok(fGotShot && fGotShot.w === 'rifle', 'friend received shot');
       assert.ok(fGotHit && fGotHit.w === 'sniper' && fGotHit.weapon === 'sniper', 'friend received hit with both w & weapon');

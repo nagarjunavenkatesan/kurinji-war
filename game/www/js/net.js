@@ -872,9 +872,22 @@
           case 'b': this._cb('onBoom', p, from); break;
           case 'x': this._cb('onDeath', p, from); break;
           case 'j': this._cb('onRespawn', p, from); break;
-          case 't': this._cb('onArTag', p, from); break;
+          case 't':
+            // STRICT TARGETING: ignore any AR tag not explicitly addressed to self!
+            if (p.to && p.to !== this.selfId) return;
+            if (!p.to) return;
+            this._cb('onArTag', p, from);
+            break;
           default: break;
         }
+      } else if (evt.type === 'message' && evt.topic === 'game/ar_tag') {
+        const p = evt.payload;
+        if (!p || typeof p !== 'object' || p.m !== this.mc) return;
+        const from = evt.from;
+        if (!this.rosterIds.has(from) || from === this.selfId) return;
+        if (p.to && p.to !== this.selfId) return;
+        this.received++;
+        this._cb('onArTag', p, from);
       } else if (evt.type === 'message' && evt.topic === 'game/hit') {
         const p = evt.payload;
         if (!p || typeof p !== 'object' || p.m !== this.mc) return;
@@ -948,10 +961,15 @@
       return this._send({ e: 'j', m: this.mc, s: this.selfId });
     }
 
-    /** Real-world rear-camera AR tag claim (sent only when shooter is visibly locked in camera). */
-    sendArTag(info) {
-      return this._send({
-        e: 't', m: this.mc, s: this.selfId,
+    /**
+     * Real-world rear-camera AR tag claim — STRICTLY routed ONLY to the aimed `targetId`!
+     * Never broadcasts blind damage to untargeted players in the room.
+     */
+    sendArTag(info, targetId) {
+      const to = targetId || (info && info.to) || '';
+      if (!validId(to) || !this.rosterIds.has(to) || to === this.selfId) return '';
+      return this.transport.sendTo(to, 'game/ar_tag', {
+        e: 't', m: this.mc, s: this.selfId, to: to,
         hitId: String(info.hitId || ''),
         n: S.sanitizeName(info.name || ''),
         w: validWeapon(info.weapon) ? info.weapon : S.DEFAULT_WEAPON,

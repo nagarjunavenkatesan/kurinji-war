@@ -44,17 +44,26 @@
 
     onArTagShot: function(info) {
       if (match.state !== 'playing') return;
-      if (!info || !info.locked) {
-        if (root.KWHud) root.KWHud.showKillPill('NO TARGET IN SIGHT — HIDDEN / BLOCKED', false);
+      if (!info || !info.locked || (match.mode === 'online' && !info.targetId)) {
+        if (root.KWHud) {
+          root.KWHud.showKillPill(
+            (info && info.reason === 'no_beacon') ? "AIM AT OPPONENT'S BEACON COLOR" : 'MISS — NOT AIMED AT OPPONENT',
+            false
+          );
+        }
         return;
       }
       if (match.mode === 'solo') {
         const ks = match.scores[match.selfId];
         if (ks) ks.kills++;
       }
-      if (root.KWHud) root.KWHud.showKillPill((info.kind === 'BEACON' ? 'OPTICAL ' : '') + 'TAG! ' + info.conf + '% LOCK', !!info.head);
+      if (root.KWHud) {
+        const lbl = info.targetName ? ('LOCKED · ' + info.targetName.toUpperCase()) : ('TAG! ' + info.conf + '%');
+        root.KWHud.showKillPill(lbl, !!info.head);
+      }
       KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(25);
-      if (match.mc) {
+      if (match.mc && info.targetId) {
+        // Strictly routed ONLY to the exact aimed opponent (never broadcast to everyone!).
         match.mc.sendArTag({
           hitId: 'ar-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 6),
           name: KWUI.state.identity.name,
@@ -63,7 +72,7 @@
           conf: info.conf,
           head: !!info.head,
           dmg: info.dmg
-        });
+        }, info.targetId);
       }
       updateHUD();
     },
@@ -484,7 +493,21 @@
     engine.setInputEnabled(false);
     engine.setMode(playMode);
     engine.arTagMode = (playMode === 'ar');
-    if (root.KWVisionAR) root.KWVisionAR.setEnabled(engine.arTagMode);
+    engine._requireRosterTarget = engine.arTagMode;
+    if (root.KWVisionAR) {
+      root.KWVisionAR.setEnabled(engine.arTagMode);
+      if (engine.arTagMode && root.KWVisionAR.setRosterPlayers) {
+        root.KWVisionAR.setRosterPlayers(match.lineup, match.selfId);
+      }
+    }
+    // Auto-enable optical team-color beacon on all phones in Online AR Tag Friends so locks hit the EXACT aimed player!
+    if (engine.arTagMode) {
+      powerState.beaconOn = true;
+      const bf = $('ar-beacon-frame');
+      if (bf) { bf.style.display = ''; bf.style.setProperty('--beacon-col', id.color || '#00e5ff'); }
+      const bl = $('beacon-lbl');
+      if (bl) bl.textContent = 'BEACON ON';
+    }
     if (root.KWAr) {
       root.KWAr.setMode(playMode);
       if (playMode === 'ar') root.KWAr.init(document.getElementById('ar-video'));

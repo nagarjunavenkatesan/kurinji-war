@@ -113,15 +113,42 @@ test('AR Tag Friends bidirectional tag -> HP drop -> hit_ack works', () => {
   m2.onHitAck = (p) => { ack2 = p; };
   m1.start(); m2.start();
 
-  m1.sendArTag({ hitId: 't1', name: 'P1', weapon: 'pistol', color: '#00e5ff', conf: 90, head: true, dmg: 47 });
+  m1.sendArTag({ hitId: 't1', name: 'P1', weapon: 'pistol', color: '#00e5ff', conf: 90, head: true, dmg: 47 }, 'p2');
   assert.strictEqual(hp2, 53);
   assert.strictEqual(ack1.hp, 53);
 
-  m2.sendArTag({ hitId: 't2', name: 'P2', weapon: 'rifle', color: '#ffb347', conf: 88, head: false, dmg: 19 });
+  m2.sendArTag({ hitId: 't2', name: 'P2', weapon: 'rifle', color: '#ffb347', conf: 88, head: false, dmg: 19 }, 'p1');
   assert.strictEqual(hp1, 81);
   assert.strictEqual(ack2.hp, 81);
 
+  // Untargeted press FIRE (no victim aimed at) MUST deal ZERO damage to everyone!
+  assert.strictEqual(m1.sendArTag({ hitId: 't3', name: 'P1', weapon: 'sniper', conf: 99, head: true, dmg: 100 }), '');
+  assert.strictEqual(hp2, 53);
+
   m1.stop(); m2.stop();
+});
+
+test('3-player AR Tag: aiming at Bob RED beacon ONLY damages Bob; Charlie stays at 100 HP', () => {
+  const mk = makeHub();
+  const lineup = [
+    { id: 'alice',   name: 'Alice',   color: '#22e578', weapon: 'pistol' },
+    { id: 'bob',     name: 'Bob',     color: '#ff3b5c', weapon: 'rifle' },
+    { id: 'charlie', name: 'Charlie', color: '#00e5ff', weapon: 'smg' }
+  ];
+  const mA = new N.MatchNet({ transport: mk('alice'),   selfId: 'alice',   matchId: 'm3', mc: 'tri123', lineup });
+  const mB = new N.MatchNet({ transport: mk('bob'),     selfId: 'bob',     matchId: 'm3', mc: 'tri123', lineup });
+  const mC = new N.MatchNet({ transport: mk('charlie'), selfId: 'charlie', matchId: 'm3', mc: 'tri123', lineup });
+  let bobHp = 100, charlieHp = 100;
+  mB.onArTag = (p) => { bobHp = Math.max(0, bobHp - p.dmg); };
+  mC.onArTag = (p) => { charlieHp = Math.max(0, charlieHp - p.dmg); };
+  mA.start(); mB.start(); mC.start();
+
+  // Alice hits Bob ONLY
+  mA.sendArTag({ hitId: 'only-bob', name: 'Alice', weapon: 'pistol', color: '#ff3b5c', conf: 95, head: false, dmg: 26 }, 'bob');
+  assert.strictEqual(bobHp, 74, 'aimed target Bob MUST lose HP');
+  assert.strictEqual(charlieHp, 100, 'untargeted Charlie MUST stay at 100 HP!');
+
+  mA.stop(); mB.stop(); mC.stop();
 });
 
 console.log('\n' + passed + ' passed, 0 failed');

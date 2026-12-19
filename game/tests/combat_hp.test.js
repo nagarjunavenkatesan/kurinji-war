@@ -129,9 +129,12 @@ test('MatchNet sendArTag delivers live rear-camera tag HP drop to friend', () =>
     friendB.hp = Math.max(0, friendB.hp - p.dmg);
     if (friendB.hp <= 0) friendB.alive = false;
   };
-  netA.sendArTag({ name: 'ALPHA', weapon: 'rifle', color: '#00e5ff', conf: 88, head: false, dmg: 19 });
+  netA.sendArTag({ name: 'ALPHA', weapon: 'rifle', color: '#00e5ff', conf: 88, head: false, dmg: 19 }, 'b');
   assert.strictEqual(friendB.hp, 81, 'AR Tag hit must drop friend HP from 100 -> 81');
-  netA.sendArTag({ name: 'ALPHA', weapon: 'sniper', color: '#00e5ff', conf: 95, head: true, dmg: 85 });
+  // Untargeted call (no targetId) MUST send nothing and leave friend HP untouched!
+  assert.strictEqual(netA.sendArTag({ name: 'ALPHA', weapon: 'sniper', color: '#00e5ff', conf: 95, head: true, dmg: 85 }), '');
+  assert.strictEqual(friendB.hp, 81, 'untargeted press FIRE must deal ZERO damage');
+  netA.sendArTag({ name: 'ALPHA', weapon: 'sniper', color: '#00e5ff', conf: 95, head: true, dmg: 85 }, 'b');
   assert.strictEqual(friendB.hp, 0);
   assert.strictEqual(friendB.alive, false);
 });

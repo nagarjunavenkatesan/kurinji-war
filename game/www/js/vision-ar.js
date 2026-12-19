@@ -46,12 +46,34 @@
       conf: 0,
       kind: 'NONE', // 'BEACON' | 'PERSON' | 'SHOOTER' | 'NONE'
       colorHex: '#ff3b5c',
+      targetId: '',
+      targetName: '',
       label: ''
     },
+    rosterPlayers: [], // [{ id, name, hex, r, g, b }]
     beaconEnabled: false,
     beaconColor: '#ff3b5c',
     _smooth: { nx: 0.5, ny: 0.5, nw: 0.16, nh: 0.28 }
   };
+
+  function hexToRgb(hex) {
+    const m = String(hex || '').trim().match(/^#?([0-9a-fA-F]{6})$/);
+    if (!m) return null;
+    const v = parseInt(m[1], 16);
+    return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+  }
+
+  /** Register real online opponents so beacon locks map EXACTLY to the aimed playerId! */
+  function setRosterPlayers(lineup, selfId) {
+    const out = [];
+    (lineup || []).forEach(function (p) {
+      if (!p || !p.id || p.id === selfId) return;
+      const rgb = hexToRgb(p.color || '');
+      if (!rgb) return;
+      out.push({ id: p.id, name: String(p.name || 'Opponent'), hex: String(p.color), r: rgb.r, g: rgb.g, b: rgb.b });
+    });
+    state.rosterPlayers = out;
+  }
 
   function ensureCanvas() {
     if (state.canvas) return true;
@@ -72,6 +94,8 @@
     state.target.inCrosshair = false;
     state.target.conf = 0;
     state.target.kind = 'NONE';
+    state.target.targetId = '';
+    state.target.targetName = '';
     state.target.label = '';
   }
 
@@ -85,8 +109,28 @@
     const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
     const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
     const sat = max - min;
-    if (max < 125 || sat < 68) return null; // reject neutral walls, shadows, glare
+    if (max < 125 || sat < 64) return null; // reject neutral walls, shadows, glare
 
+    // Priority 1: Match EXACT online opponent roster colors -> locks to specific playerId!
+    if (state.rosterPlayers && state.rosterPlayers.length > 0) {
+      let bestP = null;
+      let bestD = 92; // tight enough so wrong colors never mis-target another friend
+      for (let i = 0; i < state.rosterPlayers.length; i++) {
+        const pl = state.rosterPlayers[i];
+        const dr = r - pl.r, dg = g - pl.g, db = b - pl.b;
+        const d = Math.sqrt(dr * dr + dg * dg + db * db);
+        if (d < bestD) { bestD = d; bestP = pl; }
+      }
+      if (!bestP) return null;
+      return {
+        color: { name: bestP.name.toUpperCase(), hex: bestP.hex },
+        targetId: bestP.id,
+        targetName: bestP.name,
+        score: 1 - bestD / 115
+      };
+    }
+
+    // Fallback (solo / offline camera preview)
     let best = null;
     let bestDist = 112;
     for (let i = 0; i < BEACON_COLORS.length; i++) {
@@ -96,7 +140,7 @@
       const d = Math.sqrt(dr * dr + dg * dg + db * db);
       if (d < bestDist) { bestDist = d; best = bc; }
     }
-    return best ? { color: best, score: 1 - bestDist / 128 } : null;
+    return best ? { color: best, targetId: '', targetName: '', score: 1 - bestDist / 128 } : null;
   }
 
   /** Lightweight YCbCr human skin-tone detector (works across diverse skin tones indoors & out). */
@@ -173,7 +217,10 @@
 
     let bestBeaconHex = '#ff3b5c';
     let bestBeaconName = '';
+    let bestBeaconId = '';
+    let bestBeaconPlayerName = '';
     let topBeaconScore = 0;
+    let centerBeaconHits = 0;
 
     for (let cy = 0; cy < GH; cy++) {
       const qy = cy < GH / 2 ? 0 : 2;
@@ -184,7 +231,8 @@
         const x0 = cx * CELL_W, y0 = cy * CELL_H;
         for (let dy = 0; dy < CELL_H; dy += 2) {
           for (let dx = 0; dx < CELL_W; dx += 2) {
-            const idx = (y0 + dy) * W + (x0 + dx);
+            const px = x0 + dx, py = y0 + dy;
+            const idx = py * W + px;
             const p = idx * 4;
             const r = img[p], g = img[p + 1], b = img[p + 2];
             const l = luma[idx];
@@ -195,10 +243,14 @@
             const cm = colorMatchScore(r, g, b, ownColorHex);
             if (cm && cm.score > 0.34) {
               bScore += cm.score;
+              // Require real beacon pixels directly inside the center crosshair reticle!
+              if (px >= 50 && px <= 78 && py >= 34 && py <= 62) centerBeaconHits++;
               if (cm.score > topBeaconScore) {
                 topBeaconScore = cm.score;
                 bestBeaconHex = cm.color.hex;
                 bestBeaconName = cm.color.name;
+                bestBeaconId = cm.targetId || '';
+                bestBeaconPlayerName = cm.targetName || '';
               }
             }
 
@@ -297,14 +349,19 @@
       const rawNh = Math.max(0.18, Math.min(0.68, (maxY - minY + 1.8) / GH));
 
       const sm = state._smooth;
-      const alpha = state.target.visible ? 0.38 : 1.0;
+      const bigJump = Math.abs(rawNx - sm.nx) > 0.12 || Math.abs(rawNy - sm.ny) > 0.12;
+      const alpha = (state.target.visible && !bigJump) ? 0.45 : 1.0;
       sm.nx += (rawNx - sm.nx) * alpha;
       sm.ny += (rawNy - sm.ny) * alpha;
       sm.nw += (rawNw - sm.nw) * alpha;
       sm.nh += (rawNh - sm.nh) * alpha;
 
       const conf = Math.min(99, Math.round(48 + bestScore * 42));
-      const inside = Math.abs(0.5 - sm.nx) <= sm.nw * 0.64 && Math.abs(0.5 - sm.ny) <= sm.nh * 0.62;
+      // STRICT center crosshair lock: target must literally overlap the reticle center!
+      const inBoxCenter = Math.abs(0.5 - sm.nx) <= sm.nw * 0.44 && Math.abs(0.5 - sm.ny) <= sm.nh * 0.44;
+      const inside = bestKind === 'BEACON'
+        ? (inBoxCenter && centerBeaconHits >= 2)
+        : inBoxCenter;
 
       state.lastSeenAt = now;
       state.target.visible = true;
@@ -315,9 +372,11 @@
       state.target.nh = sm.nh;
       state.target.conf = conf;
       state.target.kind = bestKind;
+      state.target.targetId = (bestKind === 'BEACON' && inside) ? bestBeaconId : '';
+      state.target.targetName = (bestKind === 'BEACON' && inside) ? bestBeaconPlayerName : '';
       state.target.colorHex = bestKind === 'BEACON' ? bestBeaconHex : (bestKind === 'PERSON' ? '#ffb347' : '#ff4d5e');
       state.target.label = bestKind === 'BEACON'
-        ? (bestBeaconName ? (bestBeaconName + ' SHOOTER') : 'BEACON LOCK')
+        ? (bestBeaconPlayerName ? bestBeaconPlayerName.toUpperCase() : (bestBeaconName ? (bestBeaconName + ' SHOOTER') : 'BEACON LOCK'))
         : (bestKind === 'PERSON' ? 'PERSON DETECTED' : 'SHOOTER IN SIGHT');
     } else if (now - state.lastSeenAt > 360 || panTooFast) {
       // Strictly hide target when occluded behind cover, blank wall, or whip-panning!
@@ -325,6 +384,8 @@
       state.target.inCrosshair = false;
       state.target.conf = 0;
       state.target.kind = 'NONE';
+      state.target.targetId = '';
+      state.target.targetName = '';
       state.target.label = '';
     }
 
@@ -334,6 +395,7 @@
   const api = {
     state: state,
     setEnabled: setEnabled,
+    setRosterPlayers: setRosterPlayers,
     reset: reset,
     analyze: analyze,
     isSkinPixel: isSkinPixel,
