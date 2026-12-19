@@ -7,7 +7,7 @@
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
 
 [![Android APK](https://img.shields.io/badge/Android-APK%20v1.0.0-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](KurinijiWar-Game-1.0.0.apk)
-[![Size](https://img.shields.io/badge/Size-7.77%20MB-FFB347?style=for-the-badge)](#download--install)
+[![Size](https://img.shields.io/badge/Size-7.81%20MB-FFB347?style=for-the-badge)](#download--install)
 [![Multiplayer](https://img.shields.io/badge/P2P%20Mesh-No%20Server-22C55E?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
@@ -17,7 +17,7 @@
 
 ## Download & Install
 
-**[Download KurinjiWar-Game-1.0.0.apk](KurinijiWar-Game-1.0.0.apk)** (`7.77 MB` · Signed APK v1/v2/v3 · Android 7.0+)
+**[Download KurinjiWar-Game-1.0.0.apk](KurinijiWar-Game-1.0.0.apk)** (`7.81 MB` · Signed APK v1/v2/v3 · Android 7.0+)
 
 ### Install on Android Phone
 1. Tap **`KurinjiWar-Game-1.0.0.apk`** in this repository and press **Download**.
@@ -52,18 +52,22 @@ adb install -r KurinijiWar-Game-1.0.0.apk
 
 ---
 
-## Realistic 3D Arsenal (6 Weapons)
+## Realistic 3D Arsenal & Interactive Armory (6 Weapons)
 
-All 6 weapons are available in every match and can be switched on the fly from the bottom weapon bar or the **`⇄ GUN`** button. Each model uses procedural PBR surface textures (brushed anodized titanium, carbon-fiber weave, stippled rubber grip, brass chamber), studio 4-point lighting, holographic reflex sights, tactical laser pointers, 6-point star muzzle flashes, dynamic barrel flash lighting, ejecting brass shell casings, muzzle smoke puffs, and layered ballistic WebAudio SFX.
+All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger guards, `LatheGeometry` scopes, mechanical blowback slides/bolts/pumps, and procedural PBR materials (brushed titanium, gunmetal, polished chrome, copper barrel accents, sand-tan polymer, pearl grips, carbon weave, stippled rubber).
 
-| Weapon | Class | Mode | DMG | Headshot | RPM | Mag | Range |
-|---|---|---|---:|---:|---:|---:|---:|
-| **Pulse Pistol** | Sidearm | Semi | 26 | 1.8× | 360 | 12 | 65 m |
-| **Vector Rifle** | Assault Rifle | Auto | 19 | 1.6× | 640 | 30 | 95 m |
-| **Arc SMG** | Submachine Gun | Auto | 12 | 1.45× | 880 | 40 | 48 m |
-| **Scatter Shotgun** | Shotgun | Semi | 11 × 8 | 1.25× | 82 | 6 | 30 m |
-| **Longshot Sniper** | Sniper Rifle | Semi | 88 | 2.1× | 44 | 5 | 200 m |
-| **Siege Launcher** | Rocket Launcher | Semi | 72 + Splash | 1.0× | 48 | 4 | 120 m |
+- **Full-Screen 3D Armory:** Touch/mouse 360° rotatable 3D showcase on an emerald sunbeam stage, 16-tick segmented cyan stats (`DAMAGE`, `FIRE RATE`, `MAG`, `RELOAD`, `AIM`), **`▶ TRY`** instant test range button, and rarity-colored bottom carousel with live 3D weapon renders.
+- **Lobby 3D Gun Cards:** Every player in the room lobby appears on a navy card displaying a real 3D render of their equipped gun, color indicator, name, and `HOST` / `READY` / `WAIT` badge.
+- **Ballistic Firing FX:** 6-point star muzzle flashes, dynamic barrel `PointLight`, ejecting spinning brass casings, muzzle smoke puffs, tapered dual-layer tracers, and layered WebAudio SFX.
+
+| Weapon | Armory Codename | Rarity | Mode | DMG | Headshot | RPM | Mag | Range |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| **Pulse Pistol** | **VIPER** | Uncommon | Semi | 26 | 1.8× | 360 | 12 | 65 m |
+| **Vector Rifle** | **RATTLER** | Rare | Auto | 19 | 1.6× | 640 | 30 | 95 m |
+| **Arc SMG** | **ECHO** | Uncommon | Auto | 12 | 1.45× | 880 | 40 | 48 m |
+| **Scatter Shotgun** | **VEGA** | Rare | Semi | 11 × 8 | 1.25× | 82 | 6 | 30 m |
+| **Longshot Sniper** | **NOVA** | Epic | Semi | 88 | 2.1× | 44 | 5 | 200 m |
+| **Siege Launcher** | **HALCYON** | Legendary | Semi | 72 + Splash | 1.0× | 48 | 4 | 120 m |
 
 ---
 
