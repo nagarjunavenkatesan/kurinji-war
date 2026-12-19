@@ -54,95 +54,289 @@
     return t;
   }
 
+  // Shared procedural textures for realistic matte carbon-fiber & titanium drone armor
+  let _droneTexCarbon = null, _droneTexMetal = null, _droneTexRotorBlur = null;
+  function getDroneTextures() {
+    if (_droneTexCarbon) return { carbon: _droneTexCarbon, metal: _droneTexMetal, blur: _droneTexRotorBlur };
+    // 1. Woven carbon fiber
+    const cc = document.createElement('canvas'); cc.width = 64; cc.height = 64;
+    const cg = cc.getContext('2d');
+    cg.fillStyle = '#1b2029'; cg.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 8) {
+      for (let x = 0; x < 64; x += 8) {
+        cg.fillStyle = ((x + y) / 8) % 2 === 0 ? '#2b3442' : '#141920';
+        cg.fillRect(x, y, 8, 8);
+        cg.fillStyle = 'rgba(255,255,255,0.06)';
+        cg.fillRect(x, y, 4, 4);
+      }
+    }
+    _droneTexCarbon = new THREE.CanvasTexture(cc);
+    _droneTexCarbon.wrapS = _droneTexCarbon.wrapT = THREE.RepeatWrapping;
+    _droneTexCarbon.repeat.set(2, 2);
+    _droneTexCarbon.colorSpace = THREE.SRGBColorSpace;
+
+    // 2. Brushed tactical titanium with panel seam & rivets
+    const mc = document.createElement('canvas'); mc.width = 128; mc.height = 128;
+    const mg = mc.getContext('2d');
+    mg.fillStyle = '#3d4756'; mg.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y++) {
+      mg.fillStyle = '#cbd6e6';
+      mg.globalAlpha = 0.02 + Math.random() * 0.06;
+      mg.fillRect(0, y, 128, 1);
+    }
+    mg.globalAlpha = 0.35; mg.strokeStyle = '#14181f'; mg.lineWidth = 2;
+    mg.strokeRect(4, 4, 120, 120);
+    mg.beginPath(); mg.moveTo(0, 64); mg.lineTo(128, 64); mg.stroke();
+    mg.fillStyle = '#8d9bb0';
+    [[12, 12], [116, 12], [12, 116], [116, 116], [12, 58], [116, 58]].forEach(function (pt) {
+      mg.beginPath(); mg.arc(pt[0], pt[1], 2.2, 0, Math.PI * 2); mg.fill();
+    });
+    _droneTexMetal = new THREE.CanvasTexture(mc);
+    _droneTexMetal.colorSpace = THREE.SRGBColorSpace;
+
+    // 3. Radial motion-blur disc for high-RPM spinning propellers
+    const rc = document.createElement('canvas'); rc.width = 128; rc.height = 128;
+    const rg = rc.getContext('2d');
+    const grad = rg.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0.0, 'rgba(200,225,255,0.45)');
+    grad.addColorStop(0.25, 'rgba(180,210,245,0.16)');
+    grad.addColorStop(0.82, 'rgba(160,200,240,0.22)');
+    grad.addColorStop(0.95, 'rgba(120,175,235,0.08)');
+    grad.addColorStop(1.0, 'rgba(120,175,235,0)');
+    rg.fillStyle = grad;
+    rg.beginPath(); rg.arc(64, 64, 62, 0, Math.PI * 2); rg.fill();
+    rg.strokeStyle = 'rgba(220,240,255,0.28)'; rg.lineWidth = 3;
+    rg.beginPath(); rg.arc(64, 64, 52, 0.2, 1.3); rg.stroke();
+    rg.beginPath(); rg.arc(64, 64, 52, Math.PI + 0.2, Math.PI + 1.3); rg.stroke();
+    _droneTexRotorBlur = new THREE.CanvasTexture(rc);
+    _droneTexRotorBlur.colorSpace = THREE.SRGBColorSpace;
+
+    return { carbon: _droneTexCarbon, metal: _droneTexMetal, blur: _droneTexRotorBlur };
+  }
+
   function createTacticalDroneMesh(kind, colorHex) {
     const group = new THREE.Group();
+    const bodyPivot = new THREE.Group(); // tilts/banks naturally with flight motion!
+    group.add(bodyPivot);
+
     const isBoss = kind === 'boss';
     const isShield = kind === 'shield';
     const isBomber = kind === 'bomber';
-    const s = isBoss ? 1.85 : isBomber ? 1.25 : 0.98;
+    const s = isBoss ? 1.52 : isBomber ? 1.18 : 1.0;
 
-    const matHull = new THREE.MeshStandardMaterial({ color: 0x3b465c, metalness: 0.85, roughness: 0.25 });
-    const matTrim = new THREE.MeshStandardMaterial({ color: 0x8ea2c2, metalness: 0.90, roughness: 0.20 });
-    const matDark = new THREE.MeshStandardMaterial({ color: 0x1b2436, metalness: 0.60, roughness: 0.42 });
-    const matCore = new THREE.MeshStandardMaterial({
-      color: colorHex, emissive: colorHex, emissiveIntensity: 1.4, metalness: 0.2, roughness: 0.2
-    });
-    const matGlow = new THREE.MeshBasicMaterial({
-      color: colorHex, transparent: true, opacity: 0.85,
-      blending: THREE.AdditiveBlending, depthWrite: false
-    });
+    const tex = getDroneTextures();
+    const matCarbon = new THREE.MeshStandardMaterial({ map: tex.carbon, bumpMap: tex.carbon, bumpScale: 0.008, metalness: 0.48, roughness: 0.36 });
+    const matHull   = new THREE.MeshStandardMaterial({ map: tex.metal,  bumpMap: tex.metal,  bumpScale: 0.006, metalness: 0.82, roughness: 0.26 });
+    const matSteel  = new THREE.MeshStandardMaterial({ color: 0xbac6d6, metalness: 0.94, roughness: 0.18 });
+    const matDark   = new THREE.MeshStandardMaterial({ color: 0x151922, metalness: 0.55, roughness: 0.48 });
+    const matCopper = new THREE.MeshStandardMaterial({ color: 0xd99b52, metalness: 0.90, roughness: 0.24 });
+    const matCore   = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 1.55, metalness: 0.18, roughness: 0.16 });
+    const matLedR   = new THREE.MeshBasicMaterial({ color: 0xff2f44 });
+    const matLedG   = new THREE.MeshBasicMaterial({ color: 0x22ff7a });
+    const matLedW   = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const matBlur   = new THREE.MeshBasicMaterial({ map: tex.blur, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+    const matGlow   = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false });
 
-    // Armored spherical chassis (body hitbox)
-    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42 * s, 18, 14), matHull);
-    bodyMesh.scale.set(1.18, 0.72, 1.0);
+    // 1. Sculpted beveled main fuselage (low-profile stealth hex chassis — BODY HITBOX)
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(-0.24 * s, -0.34 * s);
+    hullShape.lineTo( 0.24 * s, -0.34 * s);
+    hullShape.lineTo( 0.36 * s, -0.10 * s);
+    hullShape.lineTo( 0.26 * s,  0.34 * s);
+    hullShape.lineTo(-0.26 * s,  0.34 * s);
+    hullShape.lineTo(-0.36 * s, -0.10 * s);
+    hullShape.closePath();
+    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 0.17 * s, bevelEnabled: true, bevelThickness: 0.032 * s, bevelSize: 0.028 * s, bevelSegments: 2
+    });
+    hullGeo.rotateX(Math.PI / 2);
+    hullGeo.translate(0, 0.085 * s, 0);
+    const bodyMesh = new THREE.Mesh(hullGeo, matHull);
     bodyMesh.name = 'body';
-    group.add(bodyMesh);
+    bodyPivot.add(bodyMesh);
 
-    // Armored top/bottom plates
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * s, 0.42 * s, 0.14 * s, 12), matTrim);
-    capTop.position.y = 0.24 * s;
-    group.add(capTop);
-    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.36 * s, 0.20 * s, 0.14 * s, 12), matDark);
-    capBot.position.y = -0.22 * s;
-    group.add(capBot);
+    // Upper carbon avionics canopy + cooling louvers + GPS dome + twin rear antennas
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.36 * s, 0.075 * s, 0.44 * s), matCarbon);
+    canopy.position.set(0, 0.135 * s, -0.02 * s);
+    bodyPivot.add(canopy);
+    for (let i = 0; i < 3; i++) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.28 * s, 0.015 * s, 0.03 * s), matDark);
+      vent.position.set(0, 0.175 * s, (-0.12 + i * 0.07) * s);
+      bodyPivot.add(vent);
+    }
+    const gps = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * s, 0.068 * s, 0.035 * s, 14), matDark);
+    gps.position.set(0, 0.19 * s, 0.11 * s);
+    bodyPivot.add(gps);
+    const gpsLed = new THREE.Mesh(new THREE.SphereGeometry(0.018 * s, 8, 6), matCore);
+    gpsLed.position.set(0, 0.212 * s, 0.11 * s);
+    bodyPivot.add(gpsLed);
 
-    // Glowing front optic eye (CRITICAL HEADSHOT HITBOX!)
-    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18 * s, 16, 12), matCore);
-    headMesh.position.set(0, 0.02 * s, 0.36 * s);
-    headMesh.name = 'head';
-    group.add(headMesh);
-
-    const visorRing = new THREE.Mesh(new THREE.TorusGeometry(0.22 * s, 0.026 * s, 8, 20), matTrim);
-    visorRing.position.set(0, 0.02 * s, 0.32 * s);
-    group.add(visorRing);
-
-    // Swept tactical wings + dual thruster nacelles
-    const wingGeo = new THREE.BoxGeometry(1.38 * s, 0.08 * s, 0.38 * s);
-    const wings = new THREE.Mesh(wingGeo, matDark);
-    wings.position.set(0, 0, -0.06 * s);
-    group.add(wings);
-
-    [-0.68, 0.68].forEach(function (side) {
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * s, 0.13 * s, 0.44 * s, 12), matTrim);
-      pod.rotation.x = Math.PI / 2;
-      pod.position.set(side * s, 0.0, 0.02 * s);
-      group.add(pod);
-
-      const coreTip = new THREE.Mesh(new THREE.SphereGeometry(0.085 * s, 10, 8), matCore);
-      coreTip.position.set(side * s, 0, 0.24 * s);
-      group.add(coreTip);
-
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.08 * s, 0.34 * s, 10), matGlow);
-      flame.rotation.x = -Math.PI / 2;
-      flame.position.set(side * s, 0, -0.34 * s);
-      group.add(flame);
+    // Twin swept rear telemetry antennas
+    [-0.12, 0.12].forEach(function (sx) {
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * s, 0.013 * s, 0.26 * s, 6), matDark);
+      ant.position.set(sx * s, 0.22 * s, -0.26 * s);
+      ant.rotation.x = -0.38;
+      bodyPivot.add(ant);
     });
 
-    // Gyroscopic rotating plasma ring
-    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.84 * s, 0.028 * s, 8, 28), matGlow);
-    ringMesh.name = 'ring';
-    group.add(ringMesh);
+    // Under-belly LiPo battery pack + cooling fins + dual landing skids
+    const batt = new THREE.Mesh(new THREE.BoxGeometry(0.26 * s, 0.10 * s, 0.36 * s), matDark);
+    batt.position.set(0, -0.145 * s, -0.04 * s);
+    bodyPivot.add(batt);
+    const battBand = new THREE.Mesh(new THREE.BoxGeometry(0.275 * s, 0.025 * s, 0.10 * s), matCore);
+    battBand.position.set(0, -0.145 * s, -0.04 * s);
+    bodyPivot.add(battBand);
 
+    [-0.23, 0.23].forEach(function (side) {
+      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.016 * s, 0.016 * s, 0.56 * s, 8), matCarbon);
+      skid.rotation.x = Math.PI / 2;
+      skid.position.set(side * s, -0.30 * s, -0.02 * s);
+      bodyPivot.add(skid);
+      [-0.14, 0.14].forEach(function (sz) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * s, 0.014 * s, 0.22 * s, 6), matDark);
+        leg.position.set(side * s * 0.88, -0.20 * s, sz * s);
+        leg.rotation.z = side > 0 ? 0.22 : -0.22;
+        bodyPivot.add(leg);
+      });
+    });
+
+    // 2. Realistic 2-axis front Camera Gimbal & Coated Optical Lens (CRITICAL HEADSHOT HITBOX!)
+    const gimbalBase = new THREE.Mesh(new THREE.BoxGeometry(0.18 * s, 0.04 * s, 0.14 * s), matDark);
+    gimbalBase.position.set(0, -0.02 * s, 0.32 * s);
+    bodyPivot.add(gimbalBase);
+    [-0.10, 0.10].forEach(function (sx) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.026 * s, 0.14 * s, 0.045 * s), matSteel);
+      arm.position.set(sx * s, -0.06 * s, 0.35 * s);
+      bodyPivot.add(arm);
+    });
+    const headMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.115 * s, 0.125 * s, 0.16 * s, 18), matDark);
+    headMesh.rotation.x = Math.PI / 2;
+    headMesh.position.set(0, -0.065 * s, 0.36 * s);
+    headMesh.name = 'head';
+    bodyPivot.add(headMesh);
+    // Glowing tactical optical lens + copper aperture ring
+    const lensRing = new THREE.Mesh(new THREE.TorusGeometry(0.092 * s, 0.016 * s, 8, 22), matCopper);
+    lensRing.position.set(0, -0.065 * s, 0.44 * s);
+    bodyPivot.add(lensRing);
+    const optic = new THREE.Mesh(new THREE.SphereGeometry(0.082 * s, 14, 10), matCore);
+    optic.scale.set(1, 1, 0.45);
+    optic.position.set(0, -0.065 * s, 0.425 * s);
+    bodyPivot.add(optic);
+
+    // 3. Quadcopter / Hex-rotor swept arms, brushed motor bells, shrouds & spinning dual-blade rotors!
+    const rotors = [];
+    const armConfigs = isBoss
+      ? [
+          { x: -0.78, z:  0.46, r: 0.34 }, { x:  0.78, z:  0.46, r: 0.34 },
+          { x: -0.98, z:  0.00, r: 0.36 }, { x:  0.98, z:  0.00, r: 0.36 },
+          { x: -0.78, z: -0.46, r: 0.34 }, { x:  0.78, z: -0.46, r: 0.34 }
+        ]
+      : [
+          { x: -0.62, z:  0.44, r: 0.29 }, { x:  0.62, z:  0.44, r: 0.29 },
+          { x: -0.62, z: -0.44, r: 0.29 }, { x:  0.62, z: -0.44, r: 0.29 }
+        ];
+
+    const strobeLeds = [];
+    armConfigs.forEach(function (cfg, idx) {
+      const mx = cfg.x * s, mz = cfg.z * s, rr = cfg.r * s;
+      // Diagonal carbon boom arm from fuselage corner to motor pod
+      const ang = Math.atan2(mx, mz);
+      const len = Math.hypot(mx, mz);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.072 * s, 0.044 * s, len), matCarbon);
+      arm.position.set(mx * 0.5, 0.03 * s, mz * 0.5);
+      arm.rotation.y = ang;
+      bodyPivot.add(arm);
+
+      // Brushed aluminum brushless motor bell + copper stator ring
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.072 * s, 0.082 * s, 0.11 * s, 14), matSteel);
+      bell.position.set(mx, 0.06 * s, mz);
+      bodyPivot.add(bell);
+      const stator = new THREE.Mesh(new THREE.CylinderGeometry(0.064 * s, 0.064 * s, 0.045 * s, 12), matCopper);
+      stator.position.set(mx, 0.06 * s, mz);
+      bodyPivot.add(stator);
+
+      // Protective carbon rotor shroud ring + radial struts (realistic tactical cinewhoop/military duct!)
+      const duct = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.022 * s, 8, 26), matDark);
+      duct.rotation.x = Math.PI / 2;
+      duct.position.set(mx, 0.115 * s, mz);
+      bodyPivot.add(duct);
+      const ductTrim = new THREE.Mesh(new THREE.TorusGeometry(rr * 1.01, 0.008 * s, 6, 26), matGlow);
+      ductTrim.rotation.x = Math.PI / 2;
+      ductTrim.position.set(mx, 0.115 * s, mz);
+      bodyPivot.add(ductTrim);
+
+      // Spinning propeller assembly + translucent motion-blur wash disc
+      const propGrp = new THREE.Group();
+      propGrp.position.set(mx, 0.132 * s, mz);
+      const bladeGeo = new THREE.BoxGeometry(rr * 1.88, 0.009 * s, 0.048 * s);
+      const blade1 = new THREE.Mesh(bladeGeo, matDark);
+      const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.048 * s, 0.009 * s, rr * 1.88), matDark);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.028 * s, 0.036 * s, 0.032 * s, 10), matSteel);
+      propGrp.add(blade1, blade2, cap);
+      const blurDisc = new THREE.Mesh(new THREE.CircleGeometry(rr * 0.96, 20), matBlur);
+      blurDisc.rotation.x = -Math.PI / 2;
+      blurDisc.position.y = 0.004 * s;
+      propGrp.add(blurDisc);
+      bodyPivot.add(propGrp);
+      rotors.push({ grp: propGrp, dir: (idx % 2 === 0 ? 1 : -1) });
+
+      // Realistic aviation navigation LED under each motor pod (Red=port, Green=starboard)
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.026 * s, 8, 6), cfg.x < 0 ? matLedR : matLedG);
+      led.position.set(mx, -0.008 * s, mz);
+      bodyPivot.add(led);
+      strobeLeds.push(led);
+    });
+
+    // Rear pulsing white anti-collision strobe
+    const rearStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.032 * s, 8, 6), matLedW);
+    rearStrobe.position.set(0, 0.06 * s, -0.37 * s);
+    bodyPivot.add(rearStrobe);
+    strobeLeds.push(rearStrobe);
+
+    // 4. Variant payloads (Shield projector, Bomber ordnance pods, Boss twin autocannons)
     if (isShield) {
       const shieldMat = new THREE.MeshBasicMaterial({
-        color: 0x00e5ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false
+        color: 0x00e5ff, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false
       });
-      const shieldPlate = new THREE.Mesh(new THREE.CircleGeometry(0.76 * s, 20), shieldMat);
-      shieldPlate.position.set(0, 0, 0.56 * s);
+      const shieldPlate = new THREE.Mesh(new THREE.CircleGeometry(0.68 * s, 20), shieldMat);
+      shieldPlate.position.set(0, 0.02 * s, 0.56 * s);
       shieldPlate.name = 'shield';
-      group.add(shieldPlate);
+      bodyPivot.add(shieldPlate);
+      const shieldRim = new THREE.Mesh(new THREE.TorusGeometry(0.68 * s, 0.018 * s, 6, 24), matGlow);
+      shieldRim.position.copy(shieldPlate.position);
+      shieldRim.name = 'shield';
+      bodyPivot.add(shieldRim);
+    }
+
+    if (isBomber) {
+      [-0.24, 0.24].forEach(function (sx) {
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.062 * s, 0.062 * s, 0.34 * s, 12), matDark);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(sx * s, -0.18 * s, 0.04 * s);
+        bodyPivot.add(pod);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.062 * s, 10, 8), matCore);
+        nose.position.set(sx * s, -0.18 * s, 0.21 * s);
+        bodyPivot.add(nose);
+      });
     }
 
     if (isBoss) {
-      [-0.45, 0.45].forEach(function (side) {
-        const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.9, 10), matDark);
-        cannon.rotation.x = Math.PI / 2;
-        cannon.position.set(side * s, -0.26 * s, 0.32 * s);
-        group.add(cannon);
+      [-0.38, 0.38].forEach(function (side) {
+        const mount = new THREE.Mesh(new THREE.BoxGeometry(0.14 * s, 0.12 * s, 0.34 * s), matCarbon);
+        mount.position.set(side * s, -0.18 * s, 0.22 * s);
+        bodyPivot.add(mount);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.036 * s, 0.042 * s, 0.56 * s, 10), matSteel);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(side * s, -0.18 * s, 0.54 * s);
+        bodyPivot.add(barrel);
+        const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * s, 0.046 * s, 0.09 * s, 10), matCopper);
+        muzzle.rotation.x = Math.PI / 2;
+        muzzle.position.set(side * s, -0.18 * s, 0.81 * s);
+        bodyPivot.add(muzzle);
       });
     }
 
-    return { group: group, headMesh: headMesh, bodyMesh: bodyMesh, ringMesh: ringMesh };
+    return { group: group, bodyPivot: bodyPivot, headMesh: headMesh, bodyMesh: bodyMesh, rotors: rotors, strobeLeds: strobeLeds, rearStrobe: rearStrobe };
   }
 
   class AREnemy {
@@ -178,9 +372,11 @@
       const colorHex = parseInt(color.replace('#', '0x'), 16);
       const mesh = createTacticalDroneMesh(this.kind, colorHex);
       this.group = mesh.group;
+      this.bodyPivot = mesh.bodyPivot;
       this.headMesh = mesh.headMesh;
       this.bodyMesh = mesh.bodyMesh;
-      this.ringMesh = mesh.ringMesh;
+      this.rotors = mesh.rotors || [];
+      this.rearStrobe = mesh.rearStrobe || null;
       this.group.position.set(this.x, this.y, this.z);
 
       const isBoss = this.kind === 'boss';
@@ -223,10 +419,24 @@
     update(dt, now, playerPos, engine) {
       if (!this.alive) return;
 
-      // Stunned by Flash Bang!
+      // High-RPM counter-rotating quadcopter/hex-rotor propellers!
+      const rotorSpeed = (now < this.blindUntil) ? 14 : 38;
+      if (this.rotors) {
+        for (let i = 0; i < this.rotors.length; i++) {
+          this.rotors[i].grp.rotation.y += this.rotors[i].dir * dt * rotorSpeed;
+        }
+      }
+      if (this.rearStrobe) {
+        this.rearStrobe.visible = ((Math.floor(now / 140) % 4) === 0);
+      }
+
+      // Stunned by Flash Bang — loses stabilization and spins out!
       if (now < this.blindUntil) {
         this.group.rotation.y += dt * 7.5;
-        if (this.ringMesh) this.ringMesh.rotation.z += dt * 9.0;
+        if (this.bodyPivot) {
+          this.bodyPivot.rotation.z = Math.sin(now * 0.025) * 0.35;
+          this.bodyPivot.rotation.x = Math.cos(now * 0.022) * 0.25;
+        }
         return;
       }
 
@@ -251,9 +461,12 @@
       this.group.position.set(this.x, this.y, this.z);
       this.group.lookAt(px, 1.62, pz);
 
-      if (this.ringMesh) {
-        this.ringMesh.rotation.z += dt * 2.2;
-        this.ringMesh.rotation.x += dt * 0.9;
+      // Realistic quadcopter roll banking into strafe + gentle hover pitch!
+      if (this.bodyPivot) {
+        const targetRoll = -this.strafeDir * (this.kind === 'boss' ? 0.12 : 0.22);
+        const targetPitch = 0.08 + Math.sin(now * 0.0032 + this.bobSeed) * 0.04;
+        this.bodyPivot.rotation.z = lerp(this.bodyPivot.rotation.z, targetRoll, clamp(dt * 4.5, 0, 1));
+        this.bodyPivot.rotation.x = lerp(this.bodyPivot.rotation.x, targetPitch, clamp(dt * 4.0, 0, 1));
       }
 
       if (now >= this.lastShotAt && engine && engine.player && engine.player.alive) {
