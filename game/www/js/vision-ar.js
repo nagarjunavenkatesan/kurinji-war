@@ -1,20 +1,22 @@
 /*
- * Kuriniji War — vision-ar.js (Real-Time Rear-Camera Shooter Detection & Occlusion Gate)
+ * Kuriniji War — vision-ar.js (Upgraded Multi-Cue Offline AR Object / Shooter Detector)
  *
- * Analyzes the live rear-camera <video> feed on a fast 128x96 offscreen canvas (~18 Hz)
+ * Analyzes the live rear-camera <video> feed on a fast 128x96 offscreen canvas (~20 Hz)
  * with zero external libraries or cloud calls:
- *   1. Camera-compensated motion silhouette detection (global shift subtraction so panning doesn't fake hits)
- *   2. Bright phone-screen / optical team-color beacon detection (locks onto shooters holding phones!)
- *   3. Strict NO-WALLHACK occlusion gate: when a shooter hides behind cover or leaves view,
- *      target.visible drops immediately to false and firing reports "NO TARGET IN SIGHT".
+ *   1. 4-Quadrant camera-compensated motion detection (cancels handheld tilt/panning)
+ *   2. Adaptive slow background EMA model (keeps locking a person who pauses briefly to aim!)
+ *   3. Vivid team-color / optical beacon detection (high saturation + dynamic own-color exclusion)
+ *   4. YCbCr human skin-tone cue (faces / hands holding phones) + vertical silhouette bonus
+ *   5. White glare rejection & 2-cell coherence filter (stops lamps & blank-wall noise)
+ *   6. Strict NO-WALLHACK occlusion gate: drops cleanly to visible=false behind cover/blank walls.
  */
 (function (root) {
   'use strict';
 
   const W = 128;
   const H = 96;
-  const GW = 16; // grid cells across (8 px per cell)
-  const GH = 12; // grid cells down   (8 px per cell)
+  const GW = 16; // 8 px per cell
+  const GH = 12; // 8 px per cell
   const CELL_W = W / GW;
   const CELL_H = H / GH;
 
@@ -32,16 +34,17 @@
     canvas: null,
     ctx: null,
     prevLuma: null,
+    bgLuma: null,
     lastRunAt: 0,
     lastSeenAt: 0,
     avgBrightness: 120,
     target: {
       visible: false,
       inCrosshair: false,
-      nx: 0.5, ny: 0.5, // normalized 0..1 screen coords
+      nx: 0.5, ny: 0.5,
       nw: 0.16, nh: 0.28,
       conf: 0,
-      kind: 'NONE', // 'BEACON' | 'SHOOTER' | 'NONE'
+      kind: 'NONE', // 'BEACON' | 'PERSON' | 'SHOOTER' | 'NONE'
       colorHex: '#ff3b5c',
       label: ''
     },
@@ -62,6 +65,8 @@
 
   function reset() {
     state.prevLuma = null;
+    state.bgLuma = null;
+    state.lastRunAt = 0;
     state.lastSeenAt = 0;
     state.target.visible = false;
     state.target.inCrosshair = false;
@@ -71,18 +76,19 @@
   }
 
   function setEnabled(on) {
-    state.enabled = !!on;
-    if (!state.enabled) reset();
+    const next = !!on;
+    if (next !== state.enabled || !next) reset();
+    state.enabled = next;
   }
 
   function colorMatchScore(r, g, b, ownHex) {
     const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
     const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
     const sat = max - min;
-    if (max < 130 || sat < 72) return null; // skip desaturated walls/skin/shadows
+    if (max < 125 || sat < 68) return null; // reject neutral walls, shadows, glare
 
     let best = null;
-    let bestDist = 115;
+    let bestDist = 112;
     for (let i = 0; i < BEACON_COLORS.length; i++) {
       const bc = BEACON_COLORS[i];
       if (ownHex && bc.hex.toLowerCase() === ownHex.toLowerCase()) continue;
@@ -90,29 +96,31 @@
       const d = Math.sqrt(dr * dr + dg * dg + db * db);
       if (d < bestDist) { bestDist = d; best = bc; }
     }
-    return best ? { color: best, score: 1 - bestDist / 130 } : null;
+    return best ? { color: best, score: 1 - bestDist / 128 } : null;
   }
 
-  /**
-   * Analyze one live rear-camera video frame.
-   * Returns state.target (always safe to read every HUD frame).
-   */
+  /** Lightweight YCbCr human skin-tone detector (works across diverse skin tones indoors & out). */
+  function isSkinPixel(r, g, b, luma) {
+    if (luma < 52 || luma > 240) return false;
+    if (r < 60 || g < 35) return false;
+    const cb = 128 + (-0.168736 * r - 0.331264 * g + 0.5 * b);
+    const cr = 128 + (0.5 * r - 0.418688 * g - 0.081312 * b);
+    return cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173;
+  }
+
   function analyze(videoEl, now, ownColorHex) {
     if (!state.enabled || !videoEl || videoEl.readyState < 2) {
       state.target.visible = false;
       state.target.inCrosshair = false;
       return state.target;
     }
-    if (now - state.lastRunAt < 52) return state.target; // ~19 Hz cap for silky Android FPS
+    if (now >= state.lastRunAt && now - state.lastRunAt < 48) return state.target; // ~20 Hz cap for smooth FPS
+    if (now < state.lastRunAt) reset();
     state.lastRunAt = now;
     if (!ensureCanvas()) return state.target;
 
     const ctx = state.ctx;
-    try {
-      ctx.drawImage(videoEl, 0, 0, W, H);
-    } catch (e) {
-      return state.target;
-    }
+    try { ctx.drawImage(videoEl, 0, 0, W, H); } catch (e) { return state.target; }
 
     const img = ctx.getImageData(0, 0, W, H).data;
     const luma = new Uint8Array(W * H);
@@ -125,30 +133,54 @@
     state.avgBrightness = sumLuma / (W * H);
 
     const hasPrev = state.prevLuma !== null;
-    // Compute global motion mean so panning your phone cancels out false motion!
-    let globalDiff = 0;
-    if (hasPrev) {
-      for (let i = 0; i < W * H; i += 4) {
-        globalDiff += Math.abs(luma[i] - state.prevLuma[i]);
-      }
-      globalDiff /= (W * H / 4);
+    if (!state.bgLuma) {
+      state.bgLuma = new Float32Array(W * H);
+      for (let i = 0; i < W * H; i++) state.bgLuma[i] = luma[i];
     }
 
+    // 4-Quadrant global motion shift estimate (robust against handheld tilt/pan)
+    const quadDiff = [0, 0, 0, 0];
+    const quadCnt = [0, 0, 0, 0];
+    let globalDiff = 0;
+    if (hasPrev) {
+      for (let y = 0; y < H; y += 2) {
+        const qy = y < H / 2 ? 0 : 2;
+        for (let x = 0; x < W; x += 2) {
+          const i = y * W + x;
+          const d = Math.abs(luma[i] - state.prevLuma[i]);
+          const q = qy + (x < W / 2 ? 0 : 1);
+          quadDiff[q] += d;
+          quadCnt[q]++;
+          globalDiff += d;
+        }
+      }
+      globalDiff /= (W * H / 4);
+      for (let q = 0; q < 4; q++) quadDiff[q] = quadCnt[q] ? quadDiff[q] / quadCnt[q] : 0;
+    }
+
+    const panTooFast = globalDiff > 26;
+    // If panning heavily, quickly reset background model so the new wall becomes background immediately!
+    const bgAlpha = panTooFast ? 0.55 : 0.055;
+    const brightThresh = Math.min(247, Math.max(205, state.avgBrightness + 88));
+    const baseMotionThresh = Math.max(16, Math.min(46, 15 + globalDiff * 1.1));
+
     const cellMotion = new Float32Array(GW * GH);
+    const cellFg     = new Float32Array(GW * GH);
     const cellBeacon = new Float32Array(GW * GH);
     const cellGlow   = new Float32Array(GW * GH);
+    const cellSkin   = new Float32Array(GW * GH);
+    const cellLuma   = new Float32Array(GW * GH);
+
     let bestBeaconHex = '#ff3b5c';
     let bestBeaconName = '';
     let topBeaconScore = 0;
 
-    // Adaptive thresholds based on room lighting
-    const brightThresh = Math.min(248, Math.max(205, state.avgBrightness + 90));
-    const motionThresh = Math.max(18, Math.min(48, 16 + globalDiff * 1.15));
-    const panTooFast = globalDiff > 28; // ignore wild whip-pans
-
     for (let cy = 0; cy < GH; cy++) {
+      const qy = cy < GH / 2 ? 0 : 2;
       for (let cx = 0; cx < GW; cx++) {
-        let mHits = 0, bScore = 0, gHits = 0;
+        const q = qy + (cx < GW / 2 ? 0 : 1);
+        const qMotionThresh = Math.max(baseMotionThresh, 13 + quadDiff[q] * 1.25);
+        let mHits = 0, fgHits = 0, bScore = 0, gHits = 0, sHits = 0, lSum = 0;
         const x0 = cx * CELL_W, y0 = cy * CELL_H;
         for (let dy = 0; dy < CELL_H; dy += 2) {
           for (let dx = 0; dx < CELL_W; dx += 2) {
@@ -156,13 +188,12 @@
             const p = idx * 4;
             const r = img[p], g = img[p + 1], b = img[p + 2];
             const l = luma[idx];
+            lSum += l;
 
-            // 1. Optical phone-screen glare highlight
             if (l >= brightThresh) gHits++;
 
-            // 2. Vivid team-color beacon match
             const cm = colorMatchScore(r, g, b, ownColorHex);
-            if (cm && cm.score > 0.35) {
+            if (cm && cm.score > 0.34) {
               bScore += cm.score;
               if (cm.score > topBeaconScore) {
                 topBeaconScore = cm.score;
@@ -171,57 +202,86 @@
               }
             }
 
-            // 3. Camera-compensated motion foreground
+            if (isSkinPixel(r, g, b, l)) sHits++;
+
             if (hasPrev && !panTooFast) {
-              const d = Math.abs(l - state.prevLuma[idx]);
-              if (d > motionThresh) mHits++;
+              if (Math.abs(l - state.prevLuma[idx]) > qMotionThresh) mHits++;
+              if (Math.abs(l - state.bgLuma[idx]) > 24) fgHits++;
             }
           }
         }
         const ci = cy * GW + cx;
-        cellMotion[ci] = mHits / 16; // 0..1 (4x4 sampled per cell)
-        cellBeacon[ci] = bScore / 10;
+        cellMotion[ci] = mHits / 16;
+        cellFg[ci]     = fgHits / 16;
+        cellBeacon[ci] = bScore / 9;
         cellGlow[ci]   = gHits / 16;
+        cellSkin[ci]   = sHits / 16;
+        cellLuma[ci]   = lSum / 16;
       }
     }
 
+    // Update adaptive background EMA
+    for (let i = 0; i < W * H; i++) {
+      state.bgLuma[i] += (luma[i] - state.bgLuma[i]) * bgAlpha;
+    }
     state.prevLuma = luma;
 
-    // Score each grid cell for shooter likelihood (preferring central viewport & excluding extreme corners)
+    // Multi-cue scoring with vertical silhouette bonus & overhead glare rejection
     let bestScore = 0;
     let bestCx = -1, bestCy = -1;
     let bestKind = 'NONE';
+    const prevBeaconVisible = state.target.visible && state.target.kind === 'BEACON';
 
     for (let cy = 1; cy < GH - 1; cy++) {
       for (let cx = 1; cx < GW - 1; cx++) {
         const ci = cy * GW + cx;
-        // Center proximity bonus
+        // Reject pure ceiling-light / window glare (super bright, zero color saturation, no motion)
+        if (cellLuma[ci] > 244 && cellBeacon[ci] < 0.12 && cellMotion[ci] < 0.12) continue;
+
         const dnx = (cx + 0.5) / GW - 0.5;
         const dny = (cy + 0.5) / GH - 0.5;
         const centerDist = Math.sqrt(dnx * dnx + dny * dny);
-        const centerWeight = Math.max(0.35, 1.15 - centerDist * 1.45);
+        const centerWeight = Math.max(0.38, 1.18 - centerDist * 1.45);
 
-        const beaconVal = cellBeacon[ci] * 1.45 + cellGlow[ci] * 0.40;
-        const motionVal = cellMotion[ci] * 1.10;
-        const score = (beaconVal + motionVal) * centerWeight;
+        // Vertical coherence bonus (standing/crouching human body spans vertical cells!)
+        const vMotion = (cellMotion[(cy - 1) * GW + cx] + cellMotion[(cy + 1) * GW + cx]) * 0.5;
+        const vFg     = (cellFg[(cy - 1) * GW + cx] + cellFg[(cy + 1) * GW + cx]) * 0.5;
+        const hMotion = (cellMotion[cy * GW + (cx - 1)] + cellMotion[cy * GW + (cx + 1)]) * 0.5;
 
-        if (beaconVal > 0.55 && score > bestScore) {
-          bestScore = score; bestCx = cx; bestCy = cy; bestKind = 'BEACON';
-        } else if (motionVal > 0.52 && score > bestScore && !(state.target.visible && state.target.kind === 'BEACON' && Math.abs((cx + 0.5) / GW - state.target.nx) < state.target.nw * 0.7 && Math.abs((cy + 0.5) / GH - state.target.ny) < state.target.nh * 0.7)) {
-          // Don't let a disappearing beacon's own blank-wall ghost keep locking an empty wall!
-          bestScore = score; bestCx = cx; bestCy = cy; bestKind = 'SHOOTER';
+        const beaconVal = cellBeacon[ci] * 1.50 + cellGlow[ci] * 0.36;
+        const personVal = (cellSkin[ci] * 1.05 + cellFg[ci] * 0.72 + cellMotion[ci] * 0.85) * (cellSkin[ci] > 0.28 && (vFg > 0.20 || vMotion > 0.15) ? 1.35 : 0.0);
+        const motionVal = (cellMotion[ci] * 0.95 + cellFg[ci] * 0.55 + vMotion * 0.35);
+
+        // Coherence filter: require neighbor support for non-beacon locks (kills 1-pixel noise)
+        const coherent = (vMotion > 0.18 || hMotion > 0.18 || vFg > 0.22);
+
+        // Ghost suppression right where a disappearing beacon just was
+        const inPrevBeacon = prevBeaconVisible
+          && Math.abs((cx + 0.5) / GW - state.target.nx) < state.target.nw * 0.75
+          && Math.abs((cy + 0.5) / GH - state.target.ny) < state.target.nh * 0.75;
+
+        if (beaconVal > 0.52) {
+          const sc = beaconVal * centerWeight;
+          if (sc > bestScore) { bestScore = sc; bestCx = cx; bestCy = cy; bestKind = 'BEACON'; }
+        } else if (!inPrevBeacon && personVal > 0.62 && coherent) {
+          const sc = personVal * centerWeight;
+          if (sc > bestScore) { bestScore = sc; bestCx = cx; bestCy = cy; bestKind = 'PERSON'; }
+        } else if (!inPrevBeacon && motionVal > 0.54 && coherent) {
+          const sc = motionVal * centerWeight;
+          if (sc > bestScore) { bestScore = sc; bestCx = cx; bestCy = cy; bestKind = 'SHOOTER'; }
         }
       }
     }
 
-    // Expand bounding box around neighboring active cells
-    const found = bestScore >= 0.50 && bestCx >= 0;
+    const found = bestScore >= 0.48 && bestCx >= 0;
     if (found) {
       let minX = bestCx, maxX = bestCx, minY = bestCy, maxY = bestCy;
       for (let y = Math.max(0, bestCy - 3); y <= Math.min(GH - 1, bestCy + 4); y++) {
         for (let x = Math.max(0, bestCx - 2); x <= Math.min(GW - 1, bestCx + 2); x++) {
           const ci = y * GW + x;
-          const active = bestKind === 'BEACON' ? (cellBeacon[ci] > 0.25 || cellGlow[ci] > 0.35) : (cellMotion[ci] > 0.28);
+          const active = bestKind === 'BEACON'
+            ? (cellBeacon[ci] > 0.24 || cellGlow[ci] > 0.34)
+            : (cellMotion[ci] > 0.24 || cellFg[ci] > 0.28 || (bestKind === 'PERSON' && cellSkin[ci] > 0.22));
           if (active) {
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
@@ -236,16 +296,15 @@
       const rawNw = Math.max(0.11, Math.min(0.42, (maxX - minX + 1.4) / GW));
       const rawNh = Math.max(0.18, Math.min(0.68, (maxY - minY + 1.8) / GH));
 
-      // Smooth box tracking so reticle lock feels crisp & rock-steady
       const sm = state._smooth;
-      const alpha = state.target.visible ? 0.35 : 1.0;
+      const alpha = state.target.visible ? 0.38 : 1.0;
       sm.nx += (rawNx - sm.nx) * alpha;
       sm.ny += (rawNy - sm.ny) * alpha;
       sm.nw += (rawNw - sm.nw) * alpha;
       sm.nh += (rawNh - sm.nh) * alpha;
 
-      const conf = Math.min(99, Math.round(45 + bestScore * 45));
-      const inside = Math.abs(0.5 - sm.nx) <= sm.nw * 0.62 && Math.abs(0.5 - sm.ny) <= sm.nh * 0.60;
+      const conf = Math.min(99, Math.round(48 + bestScore * 42));
+      const inside = Math.abs(0.5 - sm.nx) <= sm.nw * 0.64 && Math.abs(0.5 - sm.ny) <= sm.nh * 0.62;
 
       state.lastSeenAt = now;
       state.target.visible = true;
@@ -256,12 +315,12 @@
       state.target.nh = sm.nh;
       state.target.conf = conf;
       state.target.kind = bestKind;
-      state.target.colorHex = bestKind === 'BEACON' ? bestBeaconHex : '#ff4d5e';
+      state.target.colorHex = bestKind === 'BEACON' ? bestBeaconHex : (bestKind === 'PERSON' ? '#ffb347' : '#ff4d5e');
       state.target.label = bestKind === 'BEACON'
         ? (bestBeaconName ? (bestBeaconName + ' SHOOTER') : 'BEACON LOCK')
-        : 'SHOOTER IN SIGHT';
-    } else if (now - state.lastSeenAt > 300) {
-      // Strictly hide target IMMEDIATELY once occluded behind a wall or out of view!
+        : (bestKind === 'PERSON' ? 'PERSON DETECTED' : 'SHOOTER IN SIGHT');
+    } else if (now - state.lastSeenAt > 360 || panTooFast) {
+      // Strictly hide target when occluded behind cover, blank wall, or whip-panning!
       state.target.visible = false;
       state.target.inCrosshair = false;
       state.target.conf = 0;
@@ -277,6 +336,7 @@
     setEnabled: setEnabled,
     reset: reset,
     analyze: analyze,
+    isSkinPixel: isSkinPixel,
     getTarget: function () { return state.target; },
     isVisible: function () { return state.target.visible; },
     isLocked: function () { return state.target.visible && state.target.inCrosshair; }

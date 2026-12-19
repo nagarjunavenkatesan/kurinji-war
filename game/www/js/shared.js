@@ -368,6 +368,37 @@
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
 
+  /** Clean, unmistakable kill/death announcement naming both killer and victim. */
+  function formatKillMessage(killerName, victimName, weaponId, isHead, opts) {
+    opts = opts || {};
+    const k = sanitizeName(killerName || 'Unknown');
+    const v = sanitizeName(victimName || 'Unknown');
+    const w = WEAPON_MAP[weaponId] ? WEAPON_MAP[weaponId].name : String(weaponId || 'Blaster');
+    const hd = isHead ? ' [HEADSHOT]' : '';
+    if (opts.isSelfKiller) {
+      return {
+        pill: 'YOU KILLED ' + v + ' · ' + w,
+        banner: v.toUpperCase() + ' ELIMINATED!',
+        respawn: '',
+        isHead: !!isHead
+      };
+    }
+    if (opts.isSelfVictim) {
+      return {
+        pill: 'KILLED BY ' + k + ' · ' + w,
+        banner: 'KILLED BY ' + k.toUpperCase(),
+        respawn: 'Killed by ' + k + ' · ' + w + hd,
+        isHead: !!isHead
+      };
+    }
+    return {
+      pill: k + ' KILLED ' + v + ' · ' + w,
+      banner: '',
+      respawn: '',
+      isHead: !!isHead
+    };
+  }
+
   return {
     APP_VERSION: APP_VERSION,
     MIN_PLAYERS: MIN_PLAYERS,
@@ -391,6 +422,7 @@
     maxDamage: maxDamage, computeSplashDamage: computeSplashDamage, computeHitDamage: computeHitDamage,
     GUN_POWER_PER_WAVE: GUN_POWER_PER_WAVE, computeRunGunDamage: computeRunGunDamage,
     aggregateHits: aggregateHits,
-    buildScores: buildScores, sortedScores: sortedScores, formatTime: formatTime
+    buildScores: buildScores, sortedScores: sortedScores, formatTime: formatTime,
+    formatKillMessage: formatKillMessage
   };
 });

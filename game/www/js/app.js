@@ -84,8 +84,11 @@
               const ks = match.scores[match.selfId];
               if (vs) vs.deaths++;
               if (ks) ks.kills++;
+              const vName = vs ? vs.name : 'Enemy';
+              const msg = S.formatKillMessage(KWUI.state.identity.name, vName, c.weapon, r.head, { isSelfKiller: true });
+              if (root.KWHud) { root.KWHud.showKillPill(msg.pill, r.head); root.KWHud.showBanner(msg.banner); }
               if (sound) sound.kill();
-              addKillfeed(KWUI.state.identity.name, vs ? vs.name : '?', c.weapon, r.head);
+              addKillfeed('YOU', vName, c.weapon, r.head);
               checkMatchOver();
             }
           }
@@ -163,11 +166,20 @@
         const vs = match.scores[p.victim];
         if (ks) ks.kills++;
         if (vs) vs.deaths++;
-        if (p.by === match.selfId) {
+        const kName = ks ? ks.name : (p.byName || 'Enemy');
+        const vName = vs ? vs.name : (p.victimName || 'Player');
+        const isSelfKiller = (p.by === match.selfId);
+        const isSelfVictim = (p.victim === match.selfId);
+        const msg = S.formatKillMessage(kName, vName, p.w, !!p.head, { isSelfKiller: isSelfKiller, isSelfVictim: isSelfVictim });
+        if (isSelfKiller) {
           engine.showHitMarker(!!p.head, true);
           if (sound) sound.kill();
         }
-        addKillfeed(ks ? ks.name : '?', vs ? vs.name : '?', p.w, p.head);
+        if (root.KWHud) {
+          root.KWHud.showKillPill(msg.pill, !!p.head);
+          if (msg.banner) root.KWHud.showBanner(msg.banner);
+        }
+        addKillfeed(isSelfKiller ? 'YOU' : kName, isSelfVictim ? 'YOU' : vName, p.w, p.head);
         checkMatchOver();
       },
       onRespawn: function(p, from) { engine.remoteRespawn(from); },
@@ -188,7 +200,9 @@
         }
         if (p.killed && root.KWHud) {
           const vn = av ? av.name : (match.scores[vid] ? match.scores[vid].name : 'ENEMY');
-          root.KWHud.showKillPill('ELIMINATED · ' + vn, !!p.head);
+          const msg = S.formatKillMessage(KWUI.state.identity.name, vn, p.w || 'rifle', !!p.head, { isSelfKiller: true });
+          root.KWHud.showKillPill(msg.pill, !!p.head);
+          root.KWHud.showBanner(msg.banner);
         }
       },
       onArTag: function(p, from) {
@@ -213,10 +227,14 @@
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
           const attacker = match.scores[from];
           if (attacker) attacker.kills++;
-          startRespawnCountdown(from, p.n || (attacker ? attacker.name : 'SHOOTER'), p.w || 'rifle', !!p.head);
-          match.mc && match.mc.sendDeath({ by: from, w: p.w || 'rifle', head: !!p.head });
+          const kName = attacker ? attacker.name : (p.n || 'SHOOTER');
+          const wid = p.w || 'rifle';
+          const msg = S.formatKillMessage(kName, KWUI.state.identity.name, wid, !!p.head, { isSelfVictim: true });
+          if (root.KWHud) { root.KWHud.showKillPill(msg.pill, !!p.head); root.KWHud.showBanner(msg.banner); }
+          startRespawnCountdown(from, kName, wid, !!p.head);
+          match.mc && match.mc.sendDeath({ by: from, w: wid, head: !!p.head });
           if (sound) sound.death();
-          addKillfeed(attacker ? attacker.name : (p.n || 'SHOOTER'), KWUI.state.identity.name, p.w || 'rifle', !!p.head);
+          addKillfeed(kName, 'YOU', wid, !!p.head);
           checkMatchOver();
         }
         updateHUD();
@@ -252,11 +270,14 @@
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
           const attacker = match.scores[from];
           if (attacker) attacker.kills++;
-          startRespawnCountdown(from, attacker ? attacker.name : (p.fromName || '?'), wid, hd);
+          const kName = attacker ? attacker.name : (p.fromName || 'Enemy');
+          const msg = S.formatKillMessage(kName, KWUI.state.identity.name, wid, hd, { isSelfVictim: true });
+          if (root.KWHud) { root.KWHud.showKillPill(msg.pill, hd); root.KWHud.showBanner(msg.banner); }
+          startRespawnCountdown(from, kName, wid, hd);
           match.mc && match.mc.sendDeath({ by: from, w: wid, head: hd });
           if (sound) sound.death();
           KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(55);
-          addKillfeed(attacker ? attacker.name : (p.fromName || '?'), KWUI.state.identity.name, wid, hd);
+          addKillfeed(kName, 'YOU', wid, hd);
           checkMatchOver();
         }
         updateHUD();
@@ -738,10 +759,11 @@
       if (rsOver) rsOver.style.display = 'none';
     }
 
-    // death info
+    // death info (shows clear killer name + full weapon name + headshot tag)
     const diEl = $('death-info');
     if (diEl && match.deathInfo) {
-      diEl.textContent = 'Killed by ' + match.deathInfo.byName + ' · ' + match.deathInfo.weapon;
+      const m = S.formatKillMessage(match.deathInfo.byName, KWUI.state.identity.name, match.deathInfo.weapon, match.deathInfo.head, { isSelfVictim: true });
+      diEl.textContent = m.respawn;
     }
   }
 
@@ -768,7 +790,7 @@
     const el = $('killfeed');
     if (!el) return;
     const now = performance.now();
-    const recent = killfeed.filter(function(k){ return now - k.ts < 5000; });
+    const recent = killfeed.filter(function(k){ return now - k.ts < 6500; });
     el.innerHTML = recent.map(function(k){
       return '<div class="kf-row"><span class="kf-killer">' + esc(k.killer) + '</span>'
         + '<span class="kf-wep dim">' + esc(k.weapon) + (k.head ? ' ☆' : '') + '</span>'
