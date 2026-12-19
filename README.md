@@ -6,13 +6,13 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android or iPhone — no extra hardware, no central server required.**
 
-[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.92%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.93%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 [![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.48%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
-### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.92 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.93 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 ### [⬇ Direct Download iPhone IPA — KurinijiWar-iOS-1.0.0.ipa (1.48 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 
 </div>
@@ -23,8 +23,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.92 MB` (`8,307,260` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `5f64a721aa9aa3ba0ed8dbe55fcb2fd541ebe826e01c096c18a9330251bbc950`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.93 MB` (`8,311,356` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `5853d1d9784c7db29c06dc875ef7cf4dcdffa713c3ecb818977bafbb26336d92`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
@@ -144,6 +144,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Suite | Result | What It Verifies |
 |---|---|---|
+| `ar_vr_parity.test.js` | **3 / 3 PASS** | AR Tag Friends spawns 3D opponent targets on close 5.5m/6.5m ring, pose sync preserves ring & HP, AR combat uses VR raycast + back-of-phone person lock |
 | `sync_3p_and_dual_fire.test.js` | **5 / 5 PASS** | 3-player split-brain room join (EMQX + HiveMQ dual-broker fanout), 3rd-player auto-start guard (`2.8 s`), simultaneous fire w/ dropped packet, simultaneous fatal trade (both hit 0 HP), full component smoke |
 | `ten_player_id.test.js` | **5 / 5 PASS** | 10 unique `P01`–`P10` 2-hue optical tags, dim/warm HSV pair lock, left-edge anti-hijack, ambiguity guard, dropped-packet hit retry/ACK + RTT |
 | `kill_and_vision.test.js` | **6 / 6 PASS** | Killer/victim/spectator name banners, blank wall & white glare rejection, cyan beacon lock, vertical person (skin + torso) detection, off-center beacon rejection, exact roster `targetId` resolution, whip-pan rejection |
