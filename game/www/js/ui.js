@@ -127,6 +127,9 @@
       state.native = true;
       const bridge = window.KurinijiBridge || window.KurinijiNative;
       lan = new KWNet.AndroidTransport(bridge);
+    } else if (KWNet.detectIOS && KWNet.detectIOS()) {
+      state.native = !!(window.KurinijiIOS && window.KurinijiIOS.isIOS);
+      lan = new KWNet.SimTransport({ demo: false, ios: true });
     } else {
       state.native = false;
       lan = new KWNet.SimTransport({ demo: true });

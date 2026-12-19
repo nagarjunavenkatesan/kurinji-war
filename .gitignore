@@ -26,6 +26,12 @@ KurinijiWarUnity/Builds/
 KurinijiWarUnity/*.csproj
 KurinijiWarUnity/*.sln
 
+# iOS generated / synced folders (recreated by ios/sync_www.ps1 & CI)
+ios/KurinjiWar/www/
+ios/KurinjiWar.xcodeproj/
+ios/build/
+ios/dist/
+
 # Node modules & OS clutter
 node_modules/
 .DS_Store

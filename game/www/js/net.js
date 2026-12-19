@@ -213,6 +213,25 @@
       this._onMessage = this._onMessage.bind(this);
       this._presenceTimer = null;
       this.demo = !!(opts && opts.demo);
+      this.isIOS = !!(opts && opts.ios) || (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || ''));
+      this._iosBridge = (typeof window !== 'undefined' && window.KurinijiIOS) ? window.KurinijiIOS : null;
+      this._iosPollTimer = null;
+      if (this._iosBridge && typeof this._iosBridge.poll === 'function') {
+        this._iosPollTimer = setInterval(() => this._pollIos(), 120);
+      }
+    }
+
+    _pollIos() {
+      if (!this._iosBridge || this._closed) return;
+      let raw;
+      try { raw = this._iosBridge.poll(); } catch (e) { return; }
+      if (!raw || raw === '[]') return;
+      let list;
+      try { list = JSON.parse(raw); } catch (e) { return; }
+      if (!Array.isArray(list)) return;
+      for (const ev of list) {
+        if (ev && ev.type) this._emit(ev);
+      }
     }
 
     on(cb) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
@@ -296,25 +315,63 @@
     getPort() { return this.port; }
     getRoomInfo() { return { running: !this._closed, id: this.selfId, room: this.room, port: this.port, peers: Array.from(this.peers.values()) }; }
 
-    // ---- nearby demo data (browser preview only; Android uses real GPS + multicast beacons)
-    startNearby() { this.nearbyDemo = true; return { ok: true, running: true, demo: true }; }
+    // ---- nearby / location (demo data for desktop preview; real GPS / CoreLocation on iOS)
+    startNearby() {
+      this.nearbyDemo = this.demo;
+      if (this._iosBridge && this._iosBridge.requestLocationPermission) {
+        try { this._iosBridge.requestLocationPermission(); } catch (e) { /* ignore */ }
+      }
+      return { ok: true, running: true, demo: this.demo };
+    }
     stopNearby() { this.nearbyDemo = false; }
     isNearbyRunning() { return !!this.nearbyDemo; }
     updatePresence() { return true; }
     getLocation() {
-      const loc = { ok: true, lat: SIM_BASE.lat, lon: SIM_BASE.lon, acc: 12, ts: Date.now(), demo: true };
-      // Emit asynchronously so listeners registered after this call also receive it.
-      setTimeout(() => this._emit({ type: 'location_update', lat: loc.lat, lon: loc.lon, acc: loc.acc, ts: loc.ts, provider: 'sim' }), 0);
-      return loc;
+      if (this.demo) {
+        const loc = { ok: true, lat: SIM_BASE.lat, lon: SIM_BASE.lon, acc: 12, ts: Date.now(), demo: true };
+        // Emit asynchronously so listeners registered after this call also receive it.
+        setTimeout(() => this._emit({ type: 'location_update', lat: loc.lat, lon: loc.lon, acc: loc.acc, ts: loc.ts, provider: 'sim' }), 0);
+        return loc;
+      }
+      if (this._iosBridge && this._iosBridge.getLocation) {
+        try { this._iosBridge.getLocation(); } catch (e) { /* ignore */ }
+        return { ok: true, pending: true, provider: 'ios-corelocation' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const c = pos && pos.coords;
+              if (!c) return;
+              this._emit({ type: 'location_update', lat: c.latitude, lon: c.longitude, acc: c.accuracy || 15, ts: pos.timestamp || Date.now(), provider: 'web-geo' });
+            },
+            (err) => {
+              this._emit({ type: 'location_problem', reason: (err && err.message) || 'denied' });
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+          );
+          return { ok: true, pending: true, provider: 'web-geo' };
+        } catch (e) { /* fall through */ }
+      }
+      return { ok: false, reason: 'unavailable' };
     }
-    hasLocationPermission() { return true; }
-    requestLocationPermission() { return true; }
-    hasCameraPermission() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+    hasLocationPermission() { return this.demo || !!(typeof navigator !== 'undefined' && navigator.geolocation) || !!this._iosBridge; }
+    requestLocationPermission() {
+      if (this._iosBridge && this._iosBridge.requestLocationPermission) {
+        try { return !!this._iosBridge.requestLocationPermission(); } catch (e) { return false; }
+      }
+      return true;
+    }
+    hasCameraPermission() { return !!(typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
     requestCameraPermission() {
+      if (this._iosBridge && this._iosBridge.requestCameraPermission) {
+        try { return !!this._iosBridge.requestCameraPermission(); } catch (e) { return false; }
+      }
       setTimeout(() => this._emit({ type: 'camera_permission', granted: true }), 50);
       return true;
     }
     getNearbyPeers() {
+      if (!this.demo) return [];
       // Offsets roughly 0.8 km, 3.5 km, 11 km, 27 km, 64 km from the demo base point.
       return [
         { id: 'sim_vex', name: 'Vex', color: '#6fd6ff', room: 'ARK7Q', count: 3, lat: SIM_BASE.lat + 0.0062, lon: SIM_BASE.lon + 0.0041, acc: 9, port: 0, lastSeen: Date.now() },
@@ -325,10 +382,25 @@
         { id: 'sim_onyx', name: 'Onyx', color: '#54e6c4', room: 'EDGE4', count: 2, lat: null, lon: null, acc: -1, port: 0, lastSeen: Date.now() }
       ];
     }
-    vibrate() { /* no-op */ }
-    keepScreenOn() { /* no-op */ }
-    getDeviceInfo() { return { platform: 'browser', app: S.APP_VERSION }; }
-    destroy() { this.stop(); this.listeners.clear(); }
+    vibrate(ms) {
+      if (this._iosBridge && this._iosBridge.vibrate) {
+        try { this._iosBridge.vibrate(ms | 0); return; } catch (e) { /* ignore */ }
+      }
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate(ms | 0); } catch (e) { /* ignore */ }
+      }
+    }
+    keepScreenOn(on) {
+      if (this._iosBridge && this._iosBridge.keepScreenOn) {
+        try { this._iosBridge.keepScreenOn(!!on); } catch (e) { /* ignore */ }
+      }
+    }
+    getDeviceInfo() { return { platform: this._iosBridge ? 'ios' : (this.isIOS ? 'ios-web' : 'browser'), app: S.APP_VERSION }; }
+    destroy() {
+      this.stop();
+      if (this._iosPollTimer) { clearInterval(this._iosPollTimer); this._iosPollTimer = null; }
+      this.listeners.clear();
+    }
   }
 
   // =========================================================================== HybridTransport (Cloud WSS Relay + LAN UDP Mesh)
@@ -508,6 +580,15 @@
 
   function detectNative() {
     try { return typeof KurinijiNative !== 'undefined' && KurinijiNative && typeof KurinijiNative.poll === 'function'; } catch (e) { return false; }
+  }
+
+  function detectIOS() {
+    try {
+      if (typeof window !== 'undefined' && window.KurinijiIOS && window.KurinijiIOS.isIOS) return true;
+      if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '')) return true;
+      if (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+    } catch (e) { /* ignore */ }
+    return false;
   }
 
   // =========================================================================== Lobby
@@ -1013,7 +1094,7 @@
   function isFiniteNum(v) { return typeof v === 'number' && isFinite(v); }
 
   return {
-    AndroidTransport, SimTransport, HybridTransport, Lobby, MatchNet, detectNative,
+    AndroidTransport, SimTransport, HybridTransport, Lobby, MatchNet, detectNative, detectIOS,
     SIM_BASE, validId, validColor, validWeapon, sanitizePlayer, isFiniteNum,
     BEAT_MS, PEER_TIMEOUT_MS, ALL_READY_DELAY_MS
   };

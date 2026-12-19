@@ -6,12 +6,12 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
 
-[![Direct Download APK](https://img.shields.io/badge/DIRECT%20DOWNLOAD-APK%20v1.0.0%20(7.89%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Direct Download APK](https://img.shields.io/badge/DIRECT%20DOWNLOAD-APK%20v1.0.0%20(7.9%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
-### [⬇ Click Here to Directly Download KurinjiWar-Game-1.0.0.apk (7.89 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+### [⬇ Click Here to Directly Download KurinjiWar-Game-1.0.0.apk (7.9 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 
 </div>
 
@@ -21,8 +21,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.89 MB` (`8,274,360` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `4e88cf4fe5ed3af6820893d47ba2c1c67fcdb395760a36a3fbccc10118561d7d`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.9 MB` (`8,278,588` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `a043e0ed662e63bb6c56a59c388aebb9d826590059504f018603056be89046b3`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
@@ -33,6 +33,21 @@ Or install via ADB:
 ```powershell
 adb install -r KurinijiWar-Game-1.0.0.apk
 ```
+
+### iPhone / iOS Clone App (Cross-Play with Android)
+
+The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Armory, realistic quadcopter drones, rear-camera AR, and **Android ↔ iPhone cross-play** over the same `wss://` Cloud Relay & room codes.
+
+> *Apple requires **macOS + Xcode** to compile & sign native `.ipa` apps, so two ready-to-use options are included on the `source` branch:*
+
+1. **Native iOS App (`ios/` + Cloud Build `.ipa`)**
+   - Full Swift `WKWebView` host (`ios/KurinjiWar/`), XcodeGen spec (`ios/project.yml`), and GitHub Actions workflow (`.github/workflows/build-ios.yml`).
+   - Run **Actions → Build iOS IPA (Unsigned)** on GitHub (`macos-latest`) to download **`KurinijiWar-iOS-1.0.0.ipa`**.
+   - Sideload the unsigned `.ipa` using **AltStore**, **Sideloadly**, or sign it in Xcode with your Apple ID.
+2. **Instant iPhone Safari Web App (PWA — Zero Xcode)**
+   - Host `game/www/` over **HTTPS** (e.g., GitHub Pages / Vercel / Cloudflare Pages).
+   - Open on iPhone **Safari → Share → Add to Home Screen**.
+   - Launches fullscreen in landscape with offline caching (`manifest.json` + `sw.js`), rear-camera AR, iOS gyro aiming, real GPS `≤ 50 m` nearby discovery, and cross-play rooms with Android phones.
 
 ---
 
@@ -138,7 +153,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 | Branch | Contents |
 |---|---|
 | **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`**, preview images, and documentation |
-| **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + tests + build script), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
+| **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + PWA + tests + build script), `ios/` (native Swift `WKWebView` iPhone clone + XcodeGen spec), `.github/workflows/build-ios.yml` (`macos-latest` IPA builder), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
 
 <div align="center">
   <sub>Built for fast, local, real-world AR laser tag with friends.</sub>

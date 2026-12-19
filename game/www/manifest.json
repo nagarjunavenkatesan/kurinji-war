@@ -1,0 +1,16 @@
+{
+  "name": "Kurinji War",
+  "short_name": "Kurinji War",
+  "description": "Tactical AR Laser Tag combat for Android & iPhone (2–10 friends, 4G/5G + LAN, 6 realistic 3D guns).",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080e1d",
+  "theme_color": "#080e1d",
+  "icons": [
+    { "src": "img/logo-128.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "img/logo-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "img/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

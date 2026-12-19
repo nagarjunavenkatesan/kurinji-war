@@ -1,0 +1,54 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [source]
+    paths:
+      - 'ios/**'
+      - 'game/www/**'
+      - '.github/workflows/build-ios.yml'
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync shared web game bundle into iOS project
+        run: |
+          rm -rf ios/KurinjiWar/www
+          cp -R game/www ios/KurinjiWar/www
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS .app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project KurinjiWar.xcodeproj \
+            -scheme KurinjiWar \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p ios/dist/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/KurinjiWar.app ios/dist/Payload/
+          cd ios/dist && zip -r KurinijiWar-iOS-1.0.0.ipa Payload
+
+      - name: Upload KurinjiWar iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KurinjiWar-iOS-1.0.0.ipa
+          path: ios/dist/KurinijiWar-iOS-1.0.0.ipa
