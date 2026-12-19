@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 ![Kurinji War Hero Banner](images/banner.jpg)
 
@@ -6,13 +6,13 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android or iPhone — no extra hardware, no central server required.**
 
-[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.9%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.92%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 [![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.47%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
-### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.9 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.92 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 ### [⬇ Direct Download iPhone IPA — KurinijiWar-iOS-1.0.0.ipa (1.47 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 
 </div>
@@ -23,8 +23,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.9 MB` (`8,278,588` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `a043e0ed662e63bb6c56a59c388aebb9d826590059504f018603056be89046b3`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.92 MB` (`8,303,164` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `214448dd2fb6507ab2e4b8837dd4d645b0a478600fcc86b007ab94bd77d53a28`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
@@ -144,6 +144,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Suite | Result | What It Verifies |
 |---|---|---|
+| `ten_player_id.test.js` | **5 / 5 PASS** | 10 unique `P01`–`P10` 2-hue optical tags, dim/warm HSV pair lock, left-edge anti-hijack, ambiguity guard, dropped-packet hit retry/ACK + RTT |
 | `kill_and_vision.test.js` | **6 / 6 PASS** | Killer/victim/spectator name banners, blank wall & white glare rejection, cyan beacon lock, vertical person (skin + torso) detection, off-center beacon rejection, exact roster `targetId` resolution, whip-pan rejection |
 | `bidirectional_hp.test.js` | **3 / 3 PASS** | `wireMatchNet` direct-callback regression, bidirectional `100 → 0` HP drop + `game/hit_ack`, 3-player AR Tag strict routing (aiming at Bob never damages Charlie) |
 | `logic.test.js` | **10 / 10 PASS** | Weapons, room codes, 10-player roster cap, haversine distance, damage caps, scores, spawns |
@@ -158,7 +159,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 ## Repository Structure
 
 | Branch | Contents |
-|---|---|
+cj|---|---|
 | **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`** (Android), **`KurinijiWar-iOS-1.0.0.ipa`** (iPhone/iOS), preview images, and documentation |
 | **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + PWA + tests + build script), `ios/` (native Swift `WKWebView` iPhone clone + XcodeGen spec), `.github/workflows/build-ios.yml` (`macos-latest` IPA builder), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
 
