@@ -7,13 +7,13 @@
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android or iPhone — no extra hardware, no central server required.**
 
 [![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.92%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
-[![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.47%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
+[![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.48%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
 ### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.92 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
-### [⬇ Direct Download iPhone IPA — KurinijiWar-iOS-1.0.0.ipa (1.47 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
+### [⬇ Direct Download iPhone IPA — KurinijiWar-iOS-1.0.0.ipa (1.48 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 
 </div>
 
@@ -43,8 +43,8 @@ The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Ar
 - **Direct IPA Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-iOS-1.0.0.ipa
 - **GitHub Release Mirror:** https://github.com/nagarjunavenkatesan/kurinji-war/releases/latest/download/KurinijiWar-iOS-1.0.0.ipa
-- **File:** `KurinijiWar-iOS-1.0.0.ipa` · **Size:** `1.47 MB` (`1,542,899` bytes) · **Unsigned iOS App** · **iOS 15.0+**
-- **SHA-256:** `6426383fa5301193113dfd1ebff71049a034e89feed84f64446f7d87a7f9578f`
+- **File:** `KurinijiWar-iOS-1.0.0.ipa` · **Size:** `1.48 MB` (`1,549,125` bytes) · **Unsigned iOS App** · **iOS 15.0+**
+- **SHA-256:** `32c604d1b5a437d215022d943fcc5505ec2cafa04f69395487e970f7bd2109a2`
 
 #### Install on iPhone
 1. Tap the **[Direct Download iPhone IPA](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)** link above to download `KurinijiWar-iOS-1.0.0.ipa`.
