@@ -62,6 +62,7 @@
       const list = [];
       this.avatars.forEach(function (av) {
         if (!av.alive) return;
+        av.root.updateMatrixWorld(true);
         list.push(av.hitboxes[0], av.hitboxes[1]);
       });
       if (list.length) {

@@ -813,10 +813,15 @@
     const spread = w.spread * (this.ads ? 0.42 : 1) * (1 + this.bloom * 0.95) + this.moveAmt * 2.4 + (p.y > 0.05 ? 3.5 : 0);
 
     let targetLock = false;
-    if (p.alive && this.inputEnabled && this.mode === 'ar' && root.KWAREnemies) {
+    if (p.alive && this.inputEnabled) {
       const basis = this._aimBasis();
-      this._ray.set(basis.origin, basis.forward);
-      targetLock = !!root.KWAREnemies.checkRaycast(this._ray);
+      if (this.mode === 'ar' && root.KWAREnemies) {
+        this._ray.set(basis.origin, basis.forward);
+        targetLock = !!root.KWAREnemies.checkRaycast(this._ray);
+      } else if (this.avatars && this.avatars.size > 0 && this._castRay) {
+        const lockHit = this._castRay(basis.origin, basis.forward, 90, true);
+        targetLock = !!(lockHit && lockHit.isAvatar);
+      }
     }
 
     return {

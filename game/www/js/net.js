@@ -846,8 +846,11 @@
     }
 
     _cb(name, a, b) {
-      const fn = this.callbacks[name];
-      if (typeof fn === 'function') {
+      // Support BOTH constructor `callbacks: { onHit }` AND direct property assignment `mc.onHit = fn`!
+      const fn = (this.callbacks && typeof this.callbacks[name] === 'function')
+        ? this.callbacks[name]
+        : (typeof this[name] === 'function' ? this[name] : null);
+      if (fn) {
         try { fn(a, b); } catch (e) { console.error('matchnet callback ' + name, e); }
       }
     }
@@ -877,9 +880,16 @@
         if (!p || typeof p !== 'object' || p.m !== this.mc) return;
         const from = evt.from;
         if (!this.rosterIds.has(from) || from === this.selfId) return;
-        if (p.from !== from) return;
+        if (p.from && p.from !== from) return;
         this.received++;
         this._cb('onHit', p, from);
+      } else if (evt.type === 'message' && evt.topic === 'game/hit_ack') {
+        const p = evt.payload;
+        if (!p || typeof p !== 'object' || p.m !== this.mc) return;
+        const from = evt.from;
+        if (!this.rosterIds.has(from) || from === this.selfId) return;
+        this.received++;
+        this._cb('onHitAck', p, from);
       } else if (evt.type === 'peer_leave') {
         this._cb('onPeerGone', evt.id, evt.reason);
       }
@@ -942,6 +952,7 @@
     sendArTag(info) {
       return this._send({
         e: 't', m: this.mc, s: this.selfId,
+        hitId: String(info.hitId || ''),
         n: S.sanitizeName(info.name || ''),
         w: validWeapon(info.weapon) ? info.weapon : S.DEFAULT_WEAPON,
         c: validColor(info.color) ? info.color : '',
@@ -963,6 +974,21 @@
       };
       if (hit.splashDist != null) payload.splashDist = S.round3(Math.max(0, Number(hit.splashDist) || 0));
       return this.transport.sendTo(victimId, 'game/hit', payload);
+    }
+
+    /** Authoritative damage confirmation sent from victim back to attacker for instant HP bar & hitmarker sync. */
+    sendHitAck(attackerId, ack) {
+      if (!validId(attackerId) || !this.rosterIds.has(attackerId) || attackerId === this.selfId) return '';
+      const wid = validWeapon(ack.w || ack.weapon) ? (ack.w || ack.weapon) : S.DEFAULT_WEAPON;
+      return this.transport.sendTo(attackerId, 'game/hit_ack', {
+        hitId: String(ack.hitId || ''), m: this.mc,
+        victim: this.selfId,
+        dmg: Math.max(0, Math.min(100, Math.round(Number(ack.dmg) || 0))),
+        hp: Math.max(0, Math.min(100, Math.round(Number(ack.hp) || 0))),
+        killed: ack.killed ? 1 : 0,
+        head: ack.head ? 1 : 0,
+        w: wid
+      });
     }
   }
 

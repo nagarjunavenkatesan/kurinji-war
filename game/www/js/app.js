@@ -56,6 +56,7 @@
       KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(25);
       if (match.mc) {
         match.mc.sendArTag({
+          hitId: 'ar-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 6),
           name: KWUI.state.identity.name,
           weapon: info.weapon,
           color: info.color || '',
@@ -90,13 +91,9 @@
           }
         }
       } else if (match.mc) {
-        // online: send each hit to victim (include fromName & instant floating damage popup!)
+        // online: send each hit to victim (exact confirmed damage popup + HP bar update fires on victim's hit_ack!)
         for (let i = 0; i < claims.length; i++) {
           const c = claims[i];
-          const estDmg = S.computeHitDamage(c.weapon, c);
-          if (estDmg > 0 && root.KWHud && root.KWHud.showDamagePopup) {
-            root.KWHud.showDamagePopup(estDmg, c.headHits > 0, false);
-          }
           match.mc.sendHit(c.victimId, {
             hitId: c.hitId, weapon: c.weapon,
             bodyHits: c.bodyHits, headHits: c.headHits,
@@ -156,79 +153,122 @@
 
   // ------------------------------------------------------------------ match net callbacks
   function wireMatchNet(mc) {
-    mc.onPose    = function(pose, from) { engine.setRemotePose(from, pose); };
-    mc.onShot    = function(p, from)   { engine.remoteShot(from, p); };
-    mc.onBoom    = function(p)         { engine.remoteBoom(p); };
-    mc.onDeath   = function(p, from)   {
-      engine.remoteDeath(p.victim, p);
-      const ks = match.scores[p.by];
-      const vs = match.scores[p.victim];
-      if (ks) ks.kills++;
-      if (vs) vs.deaths++;
-      addKillfeed(ks ? ks.name : '?', vs ? vs.name : '?', p.w, p.head);
-      checkMatchOver();
-    };
-    mc.onRespawn = function(p, from)   { engine.remoteRespawn(from); };
-    mc.onArTag   = function(p, from)   {
-      if (match.state !== 'playing' || !engine || !engine.player.alive) return;
-      const dmg = Math.max(8, Math.min(100, Number(p.dmg) || 20));
-      engine.player.hp = clamp(engine.player.hp - dmg, 0, 100);
-      engine.hurtFrom(from, dmg, !!p.head);
-      match.poseTimer = 0;
-      broadcastPose();
-      KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(45);
-      if (root.KWHud) root.KWHud.showKillPill('HIT BY ' + (p.n || 'SHOOTER') + ' (-' + dmg + ')', !!p.head);
-      if (engine.player.hp <= 0) {
-        engine.killLocal();
-        match.scores[match.selfId] && match.scores[match.selfId].deaths++;
-        const attacker = match.scores[from];
-        if (attacker) attacker.kills++;
-        startRespawnCountdown(from, p.n || (attacker ? attacker.name : 'SHOOTER'), p.w || 'rifle', !!p.head);
-        match.mc && match.mc.sendDeath({ by: from, w: p.w || 'rifle', head: !!p.head });
-        if (sound) sound.death();
-        addKillfeed(attacker ? attacker.name : (p.n || 'SHOOTER'), KWUI.state.identity.name, p.w || 'rifle', !!p.head);
+    const cbs = {
+      onPose: function(pose, from) { engine.setRemotePose(from, pose); },
+      onShot: function(p, from) { engine.remoteShot(from, p); },
+      onBoom: function(p) { engine.remoteBoom(p); },
+      onDeath: function(p, from) {
+        engine.remoteDeath(p.victim, p);
+        const ks = match.scores[p.by];
+        const vs = match.scores[p.victim];
+        if (ks) ks.kills++;
+        if (vs) vs.deaths++;
+        if (p.by === match.selfId) {
+          engine.showHitMarker(!!p.head, true);
+          if (sound) sound.kill();
+        }
+        addKillfeed(ks ? ks.name : '?', vs ? vs.name : '?', p.w, p.head);
         checkMatchOver();
-      }
-      updateHUD();
-    };
-    mc.onHit     = function(p, from)   {
-      // We are the victim: validate + apply (net.js sends weapon as `p.w` — support both `p.w` and `p.weapon`!)
-      if (p.hitId && match.seenHits.has(p.hitId)) return;
-      if (p.hitId) match.seenHits.add(p.hitId);
-      if (match.seenHits.size > 400) {
-        const arr = Array.from(match.seenHits);
-        match.seenHits = new Set(arr.slice(arr.length - 200));
-      }
-      const ep = engine.player;
-      if (!ep.alive || match.state !== 'playing') return;
-      const wid = S.WEAPON_MAP[p.w] ? p.w : (S.WEAPON_MAP[p.weapon] ? p.weapon : S.DEFAULT_WEAPON);
-      const dmg = S.computeHitDamage(wid, p);
-      if (dmg <= 0) return;
-      ep.hp = clamp(ep.hp - dmg, 0, 100);
-      engine.hurtFrom(from, dmg, p.headHits > 0);
-      // Force immediate pose broadcast so the attacker sees our HP bar drop instantly!
-      match.poseTimer = 0;
-      broadcastPose();
-      KWUI.state.transport && KWUI.state.transport.vibrate(18);
-      if (ep.hp <= 0 && ep.alive) {
-        engine.killLocal();
-        match.scores[match.selfId] && match.scores[match.selfId].deaths++;
-        const attacker = match.scores[from];
-        if (attacker) attacker.kills++;
+      },
+      onRespawn: function(p, from) { engine.remoteRespawn(from); },
+      onHitAck: function(p, from) {
+        // Victim confirmed exact damage & remaining HP -> update friend's nameplate bar + popup INSTANTLY!
+        if (!p || !engine) return;
+        const vid = p.victim || from;
+        const av = engine.avatars && engine.avatars.get(vid);
+        if (av) {
+          av.hp = clamp(Number(p.hp) || 0, 0, 100);
+          if (p.killed) engine.remoteDeath(vid, p);
+          else if (root.KWAvatars && root.KWAvatars.refreshNameplate) root.KWAvatars.refreshNameplate(av, true);
+        }
+        if (p.dmg > 0) {
+          engine.showHitMarker(!!p.head, !!p.killed);
+          if (root.KWHud && root.KWHud.showDamagePopup) root.KWHud.showDamagePopup(p.dmg, !!p.head, !!p.killed);
+          if (sound) sound.hit(!!p.head);
+        }
+        if (p.killed && root.KWHud) {
+          const vn = av ? av.name : (match.scores[vid] ? match.scores[vid].name : 'ENEMY');
+          root.KWHud.showKillPill('ELIMINATED · ' + vn, !!p.head);
+        }
+      },
+      onArTag: function(p, from) {
+        if (match.state !== 'playing' || !engine || !engine.player.alive) return;
+        if (p.hitId && match.seenHits.has(p.hitId)) return;
+        if (p.hitId) match.seenHits.add(p.hitId);
+        const dmg = Math.max(8, Math.min(100, Number(p.dmg) || 20));
+        const before = engine.player.hp;
+        engine.player.hp = clamp(engine.player.hp - dmg, 0, 100);
+        const applied = Math.max(0, before - engine.player.hp);
+        const killed = engine.player.hp <= 0;
+        engine.hurtFrom(from, applied || dmg, !!p.head);
+        match.poseTimer = 0;
+        broadcastPose();
+        if (match.mc && match.mc.sendHitAck) {
+          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: engine.player.hp, killed: killed, head: !!p.head, w: p.w || 'rifle' });
+        }
+        KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(45);
+        if (root.KWHud) root.KWHud.showKillPill('HIT BY ' + (p.n || 'SHOOTER') + ' (-' + dmg + ')', !!p.head);
+        if (killed) {
+          engine.killLocal();
+          match.scores[match.selfId] && match.scores[match.selfId].deaths++;
+          const attacker = match.scores[from];
+          if (attacker) attacker.kills++;
+          startRespawnCountdown(from, p.n || (attacker ? attacker.name : 'SHOOTER'), p.w || 'rifle', !!p.head);
+          match.mc && match.mc.sendDeath({ by: from, w: p.w || 'rifle', head: !!p.head });
+          if (sound) sound.death();
+          addKillfeed(attacker ? attacker.name : (p.n || 'SHOOTER'), KWUI.state.identity.name, p.w || 'rifle', !!p.head);
+          checkMatchOver();
+        }
+        updateHUD();
+      },
+      onHit: function(p, from) {
+        // We are the victim: validate + apply (supports both `p.w` and `p.weapon`!)
+        if (p.hitId && match.seenHits.has(p.hitId)) return;
+        if (p.hitId) match.seenHits.add(p.hitId);
+        if (match.seenHits.size > 400) {
+          const arr = Array.from(match.seenHits);
+          match.seenHits = new Set(arr.slice(arr.length - 200));
+        }
+        const ep = engine.player;
+        if (!ep.alive || match.state !== 'playing') return;
+        const wid = S.WEAPON_MAP[p.w] ? p.w : (S.WEAPON_MAP[p.weapon] ? p.weapon : S.DEFAULT_WEAPON);
+        const dmg = S.computeHitDamage(wid, p);
+        if (dmg <= 0) return;
+        const before = ep.hp;
+        ep.hp = clamp(ep.hp - dmg, 0, 100);
+        const applied = Math.max(0, before - ep.hp);
+        const killed = ep.hp <= 0;
         const hd = p.headHits > 0;
-        startRespawnCountdown(from, attacker ? attacker.name : (p.fromName || '?'), wid, hd);
-        match.mc && match.mc.sendDeath({ by: from, w: wid, head: hd });
-        if (sound) sound.death();
-        KWUI.state.transport && KWUI.state.transport.vibrate(55);
-        addKillfeed(attacker ? attacker.name : (p.fromName || '?'), KWUI.state.identity.name, wid, hd);
-        checkMatchOver();
+        engine.hurtFrom(from, applied || dmg, hd);
+        // Send instant authoritative HIT ACK back to shooter AND force immediate pose broadcast!
+        if (match.mc && match.mc.sendHitAck) {
+          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: ep.hp, killed: killed, head: hd, w: wid });
+        }
+        match.poseTimer = 0;
+        broadcastPose();
+        KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(18);
+        if (killed && ep.alive) {
+          engine.killLocal();
+          match.scores[match.selfId] && match.scores[match.selfId].deaths++;
+          const attacker = match.scores[from];
+          if (attacker) attacker.kills++;
+          startRespawnCountdown(from, attacker ? attacker.name : (p.fromName || '?'), wid, hd);
+          match.mc && match.mc.sendDeath({ by: from, w: wid, head: hd });
+          if (sound) sound.death();
+          KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(55);
+          addKillfeed(attacker ? attacker.name : (p.fromName || '?'), KWUI.state.identity.name, wid, hd);
+          checkMatchOver();
+        }
+        updateHUD();
+      },
+      onPeerGone: function(id) {
+        engine.removeRemotePlayer(id);
+        KWUI.showToast((match.scores[id] ? match.scores[id].name : id) + ' left', 1600);
       }
-      updateHUD();
     };
-    mc.onPeerGone = function(id) {
-      engine.removeRemotePlayer(id);
-      KWUI.showToast((match.scores[id] ? match.scores[id].name : id) + ' left', 1600);
-    };
+    mc.callbacks = Object.assign({}, mc.callbacks || {}, cbs);
+    // Keep property aliases too for full compatibility.
+    Object.assign(mc, cbs);
   }
 
   let lastMode = 'virtual';

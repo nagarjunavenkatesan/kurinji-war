@@ -29,7 +29,7 @@
     const armorDark = new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.6, metalness: 0.4 });
     const suit = new THREE.MeshStandardMaterial({ color: 0x272b33, roughness: 0.8, metalness: 0.15 });
     const emissive = new THREE.MeshBasicMaterial({ color: color, toneMapped: false });
-    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 
     const rootGroup = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -85,11 +85,11 @@
     const crest = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.36), armor); crest.position.set(0, 0.2, 0.01); headGroup.add(crest);
     const comm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.17, 6), armorDark); comm.position.set(0.16, 0.12, 0.06); headGroup.add(comm);
 
-    // hitboxes (invisible, raycast only)
-    const headHb = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), hitMat);
+    // hitboxes (invisible alpha=0, reliable raycast on all Three.js versions)
+    const headHb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), hitMat);
     headHb.position.set(0, 1.68, 0); headHb.userData.part = 'head'; rootGroup.add(headHb);
-    const bodyHb = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 0.64, 4, 8), hitMat);
-    bodyHb.position.set(0, 0.95, 0); bodyHb.userData.part = 'body'; rootGroup.add(bodyHb);
+    const bodyHb = new THREE.Mesh(new THREE.CapsuleGeometry(0.37, 0.68, 4, 8), hitMat);
+    bodyHb.position.set(0, 0.96, 0); bodyHb.userData.part = 'body'; rootGroup.add(bodyHb);
 
     // nameplate sprite
     const canvas = document.createElement('canvas');
@@ -166,10 +166,10 @@
     if (label.length > 12) label = label.slice(0, 12);
     g.fillText(label, 50, 35);
     const wdef = S.WEAPON_MAP[av.weapon];
-    g.font = '600 17px Rajdhani, "Segoe UI", Arial, sans-serif';
+    g.font = '700 18px Rajdhani, "Segoe UI", Arial, sans-serif';
     g.textAlign = 'right';
-    g.fillStyle = '#d8c9b6';
-    g.fillText(wdef ? wdef.cls : '', 296, 35);
+    g.fillStyle = hp > 55 ? '#8ef0ff' : (hp > 25 ? '#ffb347' : '#ff5e5e');
+    g.fillText(av.alive ? (hp + ' HP') : 'KO', 296, 35);
     // hp bar
     g.fillStyle = 'rgba(255,255,255,0.14)'; rr(g, 24, 58, 272, 12, 5); g.fill();
     const frac = Math.max(0, Math.min(1, hp / 100));

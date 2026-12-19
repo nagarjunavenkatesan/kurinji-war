@@ -22,11 +22,15 @@
     grenades: 2
   };
 
-  // ------------------------------------------------------------------ Vertical Segmented Ticks Generator
+  // ------------------------------------------------------------------ Vertical Segmented Ticks Generator (diff-cached for 60 FPS!)
+  const _tickSig = {};
   function renderGaugeTicks(containerId, totalTicks, activePct, colorClass) {
     const el = $(containerId);
     if (!el) return;
     const activeCount = Math.round((activePct / 100) * totalTicks);
+    const sig = activeCount + '|' + (colorClass || '') + '|' + totalTicks;
+    if (_tickSig[containerId] === sig) return;
+    _tickSig[containerId] = sig;
     let html = '';
     for (let i = totalTicks - 1; i >= 0; i--) {
       const active = i < activeCount;
