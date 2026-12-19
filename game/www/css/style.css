@@ -876,6 +876,55 @@ body.joy-hidden .touch-powerups {
   background: rgba(79, 216, 255, 0.35);
 }
 .ads-btn { border-color: #4fd8ff; color: #4fd8ff; }
+.ads-btn.scope-on {
+  background: rgba(79, 216, 255, 0.34);
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(79, 216, 255, 0.95);
+}
+/* Left-Side Scope / ADS Button */
+.touch-scope-left {
+  position: fixed;
+  left: max(env(safe-area-inset-left, 0px), 18px);
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), 18px) + 128px);
+  pointer-events: auto;
+  z-index: 26;
+}
+body.joy-hidden .touch-scope-left {
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), 18px) + 60px);
+}
+.scope-left-btn {
+  width: 58px; height: 58px;
+}
+.pwr-badge {
+  font-family: var(--ff-h); font-size: 7.5px; font-weight: 800;
+  color: #ffd700; letter-spacing: 0.04em;
+  background: rgba(255, 190, 60, 0.16);
+  border: 1px solid rgba(255, 215, 0, 0.55);
+  border-radius: 6px; padding: 1px 4px;
+  white-space: nowrap;
+}
+/* Drone Difficulty Picker Modal */
+.modal-drone-level { width: min(420px, 92vw); }
+.drone-level-grid { display: flex; flex-direction: column; gap: 9px; padding: 14px; }
+.drone-lvl-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  width: 100%; padding: 12px 14px; border-radius: 10px;
+  background: rgba(8, 18, 38, 0.92);
+  border: 2px solid var(--border);
+  color: #fff; cursor: pointer; text-align: left;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.drone-lvl-card:active { transform: scale(0.98); }
+.drone-lvl-card.easy   { border-color: #22c55e; }
+.drone-lvl-card.medium { border-color: #ffb347; }
+.drone-lvl-card.hard   { border-color: #ff4d5e; }
+.drone-lvl-card.easy .dl-name   { color: #22c55e; }
+.drone-lvl-card.medium .dl-name { color: #ffb347; }
+.drone-lvl-card.hard .dl-name   { color: #ff4d5e; }
+.dl-name  { font-family: var(--ff-h); font-size: 16px; font-weight: 900; letter-spacing: 0.1em; }
+.dl-stats { font-family: var(--ff-h); font-size: 10px; color: #dbe9f8; letter-spacing: 0.04em; }
+.dl-sub   { font-size: 11px; color: var(--dim); }
 .reload-btn { border-color: #ffb347; color: #ffb347; }
 .swap-btn { border-color: #7dff9b; color: #7dff9b; }
 .btn-glyph { font-size: 18px; font-weight: 800; line-height: 1; }

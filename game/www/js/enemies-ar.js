@@ -14,6 +14,24 @@
 
   const DRONE_NAMES = ['SCOUT', 'STRIKER', 'VORTEX', 'SHIELD', 'BOMBER', 'PHANTOM', 'SENTINEL', 'VIPER'];
 
+  const DIFFICULTIES = {
+    easy: {
+      id: 'easy', label: 'EASY', color: '#22c55e',
+      hpMult: 0.72, dmgMult: 0.55, fireMult: 1.45, speedMult: 0.72, hitChanceMult: 0.65, bonusCount: -1,
+      desc: 'Lower armor & slower fire · Great for warming up'
+    },
+    medium: {
+      id: 'medium', label: 'MEDIUM', color: '#ffb347',
+      hpMult: 1.0, dmgMult: 1.0, fireMult: 1.0, speedMult: 1.0, hitChanceMult: 1.0, bonusCount: 0,
+      desc: 'Balanced tactical waves & standard drone armor'
+    },
+    hard: {
+      id: 'hard', label: 'HARD', color: '#ff4d5e',
+      hpMult: 1.48, dmgMult: 1.5, fireMult: 0.70, speedMult: 1.38, hitChanceMult: 1.35, bonusCount: 2,
+      desc: 'Heavy armor, fast strafing, extra drones & lethal hits'
+    }
+  };
+
   function makeTagTexture(name, color, isBoss) {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 60;
@@ -128,14 +146,17 @@
   }
 
   class AREnemy {
-    constructor(id, name, kind, color, dist, angle, heightOffset) {
+    constructor(id, name, kind, color, dist, angle, heightOffset, diff) {
+      diff = diff || DIFFICULTIES.medium;
       this.id = id;
       this.name = name;
       this.kind = kind || 'scout';
       this.color = color;
       this.dist = dist || 5.5;
       this.angle = angle || 0;
-      this.maxHp = kind === 'boss' ? 420 : kind === 'bomber' ? 140 : kind === 'shield' ? 115 : 70;
+      this.diff = diff;
+      const baseHp = kind === 'boss' ? 420 : kind === 'bomber' ? 140 : kind === 'shield' ? 115 : 70;
+      this.maxHp = Math.max(25, Math.round(baseHp * diff.hpMult));
       this.hp = this.maxHp;
       this.alive = true;
       this.blindUntil = 0;
@@ -147,8 +168,9 @@
       this.y = this.baseY;
       this.targetY = this.baseY;
 
-      this.lastShotAt = performance.now() + 900 + Math.random() * 1400;
-      this.fireInterval = kind === 'boss' ? 1750 : 2500 + Math.random() * 1600;
+      this.lastShotAt = performance.now() + Math.round((900 + Math.random() * 1400) * diff.fireMult);
+      const baseFire = kind === 'boss' ? 1750 : 2500 + Math.random() * 1600;
+      this.fireInterval = Math.max(850, Math.round(baseFire * diff.fireMult));
       this.strafeDir = Math.random() < 0.5 ? 1 : -1;
       this.strafeTimer = 2.0 + Math.random() * 2.5;
       this.bobSeed = Math.random() * Math.PI * 2;
@@ -215,7 +237,7 @@
         this.targetY = 1.68 + (Math.random() - 0.35) * 1.15;
       }
 
-      const speed = this.kind === 'boss' ? 0.20 : 0.34;
+      const speed = (this.kind === 'boss' ? 0.20 : 0.34) * (this.diff ? this.diff.speedMult : 1.0);
       this.angle += this.strafeDir * dt * speed;
       const px = playerPos ? playerPos.x : 0;
       const pz = playerPos ? playerPos.z : 0;
@@ -245,10 +267,11 @@
       const toPos = new THREE.Vector3(engine.player.x, 1.62 + engine.player.y, engine.player.z);
       if (engine.spawnLaserTracer) engine.spawnLaserTracer(fromPos, toPos, this.color);
 
-      const hitChance = this.kind === 'boss' ? 0.50 : 0.26;
+      const diff = this.diff || DIFFICULTIES.medium;
+      const hitChance = Math.min(0.85, (this.kind === 'boss' ? 0.50 : 0.26) * diff.hitChanceMult);
       if (Math.random() < hitChance) {
-        const dmg = this.kind === 'boss' ? 14 : 7;
-        engine._cb('onLocalDamage', { by: this.id, byName: this.name, amount: dmg, head: false, weapon: 'AR Pulse' });
+        const dmg = Math.max(2, Math.round((this.kind === 'boss' ? 14 : 7) * diff.dmgMult));
+        engine._cb('onLocalDamage', { by: this.id, byName: this.name, amount: dmg, head: false, weapon: 'AR Pulse (' + diff.label + ')' });
       }
     }
 
@@ -274,9 +297,20 @@
       this.scene = null;
       this.engine = null;
       this.wave = 1;
+      this.difficultyId = 'medium';
       this._wavePending = false;
       this.onEnemyKilled = null;
       this.onWaveChanged = null;
+    }
+
+    setDifficulty(level) {
+      const id = String(level || 'medium').toLowerCase();
+      this.difficultyId = DIFFICULTIES[id] ? id : 'medium';
+      return DIFFICULTIES[this.difficultyId];
+    }
+
+    getDifficulty() {
+      return DIFFICULTIES[this.difficultyId] || DIFFICULTIES.medium;
     }
 
     init(scene, engine) {
@@ -298,32 +332,34 @@
       this.reset();
       this.wave = waveNum || this.wave || 1;
       this._wavePending = false;
+      const diff = this.getDifficulty();
       const isBossWave = (this.wave % 3 === 0);
-      const count = isBossWave ? 2 : Math.min(6, 2 + this.wave);
+      const rawCount = isBossWave ? (2 + Math.max(0, diff.bonusCount)) : (2 + this.wave + diff.bonusCount);
+      const count = clamp(rawCount, 2, 8);
 
       // Start wave right in front of the player's current camera angle so they see enemies immediately!
       const baseYaw = (this.engine && this.engine.player) ? -this.engine.player.yaw : 0;
 
       if (isBossWave) {
-        const boss = new AREnemy('boss-' + this.wave, 'APEX BOSS', 'boss', '#ff3b5c', 7.2, baseYaw, 0.45);
+        const boss = new AREnemy('boss-' + this.wave, 'APEX BOSS', 'boss', '#ff3b5c', 7.2, baseYaw, 0.45, diff);
         this.enemies.push(boss);
         if (this.scene) this.scene.add(boss.group);
       }
 
       for (let i = 0; i < count; i++) {
-        const spread = isBossWave ? (i === 0 ? -0.65 : 0.65) : ((i - (count - 1) / 2) * 0.58);
+        const spread = isBossWave ? ((i - (count - 1) / 2) * 0.72) : ((i - (count - 1) / 2) * 0.56);
         const angle = baseYaw + spread;
         const dist = 4.2 + (i % 3) * 1.45;
         const heightOff = ((i % 3) - 1) * 0.42;
         const kind = (this.wave >= 2 && i % 3 === 1) ? 'shield' : (this.wave >= 2 && i % 4 === 2 ? 'bomber' : 'scout');
         const color = kind === 'shield' ? '#4fd8ff' : kind === 'bomber' ? '#ff8a4c' : '#ffb347';
         const nm = DRONE_NAMES[(i + this.wave) % DRONE_NAMES.length];
-        const enemy = new AREnemy('drone-' + this.wave + '-' + i, nm, kind, color, dist, angle, heightOff);
+        const enemy = new AREnemy('drone-' + this.wave + '-' + i, nm, kind, color, dist, angle, heightOff, diff);
         this.enemies.push(enemy);
         if (this.scene) this.scene.add(enemy.group);
       }
 
-      if (typeof this.onWaveChanged === 'function') this.onWaveChanged(this.wave, isBossWave);
+      if (typeof this.onWaveChanged === 'function') this.onWaveChanged(this.wave, isBossWave, diff);
     }
 
     handleKilled(enemy, isHead) {
@@ -390,5 +426,7 @@
     }
   }
 
-  root.KWAREnemies = new AREnemyManager();
+  const mgr = new AREnemyManager();
+  mgr.DIFFICULTIES = DIFFICULTIES;
+  root.KWAREnemies = mgr;
 })(typeof self !== 'undefined' ? self : window);

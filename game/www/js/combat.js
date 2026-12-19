@@ -154,7 +154,9 @@
         const enemy = arHit.enemy;
         const isHead = arHit.isHead;
         if (isHead) predHead = true;
-        const r = enemy.applyDamage(w.dmg, isHead, w.headMult);
+        const runWave = (root.KWAREnemies && root.KWAREnemies.wave) || 1;
+        const pwr = S.computeRunGunDamage ? S.computeRunGunDamage(w.id, runWave) : { dmg: w.dmg };
+        const r = enemy.applyDamage(pwr.dmg, isHead, w.headMult);
         if (r.damage > 0) {
           this.showHitMarker(isHead, r.killed);
           if (root.KWHud && root.KWHud.showDamagePopup) root.KWHud.showDamagePopup(r.damage, isHead, r.killed);
@@ -208,9 +210,17 @@
   };
 
   E._fireRocket = function (w, basis) {
-    const hit = this._castRay(basis.origin, basis.forward, w.range, true);
+    let arHit = null;
+    if (this.mode === 'ar' && root.KWAREnemies) {
+      this._ray.set(basis.origin, basis.forward);
+      arHit = root.KWAREnemies.checkRaycast(this._ray);
+    }
+    const hit = arHit ? null : this._castRay(basis.origin, basis.forward, w.range, true);
     let end, directId = '';
-    if (hit) {
+    if (arHit) {
+      end = arHit.point.clone();
+      directId = arHit.enemy.id;
+    } else if (hit) {
       end = hit.point.clone();
       if (hit.isAvatar) directId = hit.avatar.id;
       this._spawnImpact(end, hit.normal, w.glow, false);
@@ -240,6 +250,26 @@
     const hitId = this._newHitId();
     const claims = [];
     const ep = end;
+    // Also damage nearby AR Drones with run-scaled rocket power!
+    if (this.mode === 'ar' && root.KWAREnemies && root.KWAREnemies.enemies) {
+      const runWave = root.KWAREnemies.wave || 1;
+      const pwr = S.computeRunGunDamage ? S.computeRunGunDamage(w.id, runWave) : { dmg: w.dmg, splashDmg: w.splashDmg || 55 };
+      const self = this;
+      root.KWAREnemies.enemies.slice().forEach(function (enemy) {
+        if (!enemy.alive) return;
+        const d = Math.hypot(enemy.x - ep.x, enemy.y - ep.y, enemy.z - ep.z);
+        if (directId === enemy.id || d <= r) {
+          const hitDmg = (directId === enemy.id) ? pwr.dmg : Math.max(8, Math.round(pwr.splashDmg * (1 - d / (r + 0.01))));
+          const res = enemy.applyDamage(hitDmg, false, 1.0);
+          if (res.damage > 0) {
+            self.showHitMarker(false, res.killed);
+            if (root.KWHud && root.KWHud.showDamagePopup) root.KWHud.showDamagePopup(res.damage, false, res.killed);
+            if (self.sound) self.sound.hit(false);
+            if (res.killed && root.KWAREnemies.handleKilled) root.KWAREnemies.handleKilled(enemy, false);
+          }
+        }
+      });
+    }
     this.avatars.forEach(function (av) {
       if (!av.alive) return;
       if (directId && av.id === directId) {

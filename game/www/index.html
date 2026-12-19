@@ -60,7 +60,7 @@
 
     <div class="home-actions">
       <button class="btn btn-primary btn-ar" onclick="KWUI.createArTagRoom()"><svg class="svg-btn-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h3l2-2h6l2 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg> AR TAG FRIENDS (2–10)</button>
-      <button class="btn btn-secondary"      onclick="KWApp.startArSolo()">SOLO DRONES</button>
+      <button class="btn btn-secondary"      onclick="KWUI.openDroneLevelModal()">SOLO DRONES</button>
       <button class="btn btn-secondary"      onclick="KWApp.startSolo('virtual')"><svg class="svg-btn-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-10 7H9v2H7v-2H5v-2h2V9h2v2h2v2zm4.5 1c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm3-3c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg> SOLO VIRTUAL</button>
       <button class="btn btn-secondary"      onclick="KWUI.createRoom()">＋ CREATE ROOM (2–10)</button>
       <button class="btn btn-secondary"      onclick="KWUI.openJoinModal()">↗ JOIN ROOM</button>
@@ -264,6 +264,7 @@
   <div id="hud-ammo-side" class="hud-side-gauge hud-ammo-side">
     <div id="hud-weapon-name" class="gauge-wep-name">VECTOR</div>
     <div id="hud-ammo-num" class="gauge-num">30</div>
+    <div id="hud-pwr-badge" class="pwr-badge" style="display:none">PWR +0%</div>
     <div id="ammo-ticks-container" class="gauge-ticks"></div>
     <div class="heat-track" title="Blaster Heat">
       <div id="hud-heat-fill" class="heat-fill"></div>
@@ -312,7 +313,15 @@
       </button>
     </div>
 
-    <!-- Bottom-Right Combat Buttons: AIM, RELOAD/VENT, JUMP, NEXT GUN, LARGE FIRE -->
+    <!-- Left Scope / ADS Button (Left thumb aims/scopes while right thumb fires!) -->
+    <div class="touch-scope-left">
+      <button id="btn-touch-ads" class="touch-btn action-btn-round ads-btn scope-left-btn" title="Aim / Scope">
+        <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/></svg>
+        <span class="btn-sub">SCOPE</span>
+      </button>
+    </div>
+
+    <!-- Bottom-Right Combat Buttons: RELOAD/VENT, JUMP, NEXT GUN, LARGE FIRE -->
     <div class="touch-btns-right">
       <div class="sub-btns-col">
         <div class="sub-btns-row">
@@ -329,10 +338,6 @@
           <button id="btn-touch-jump" class="touch-btn action-btn-round jump-btn" title="Jump">
             <span class="btn-glyph">↑</span>
             <span class="btn-sub">JUMP</span>
-          </button>
-          <button id="btn-touch-ads" class="touch-btn action-btn-round ads-btn" title="Aim / Scope">
-            <svg class="svg-hud-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/></svg>
-            <span class="btn-sub">AIM</span>
           </button>
         </div>
       </div>
@@ -390,6 +395,34 @@
       <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
     </div>
     <div id="settings-body" class="settings-body"></div>
+  </div>
+</div>
+
+<!-- Drone Difficulty Picker -->
+<div id="modal-drone-level" class="modal" style="display:none">
+  <div class="modal-box modal-drone-level">
+    <div class="modal-header">
+      <span class="modal-title">🎯 SELECT DRONE LEVEL</span>
+      <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
+    </div>
+    <div class="drone-level-grid">
+      <button class="drone-lvl-card easy" onclick="KWUI.pickDroneLevel('easy')">
+        <span class="dl-name">EASY</span>
+        <span class="dl-stats">72% HP · 55% DMG · Fewer Drones</span>
+        <span class="dl-sub">Best for warming up & testing guns</span>
+      </button>
+      <button class="drone-lvl-card medium" onclick="KWUI.pickDroneLevel('medium')">
+        <span class="dl-name">MEDIUM</span>
+        <span class="dl-stats">100% HP · 100% DMG · Standard Waves</span>
+        <span class="dl-sub">Balanced tactical AR combat</span>
+      </button>
+      <button class="drone-lvl-card hard" onclick="KWUI.pickDroneLevel('hard')">
+        <span class="dl-name">HARD</span>
+        <span class="dl-stats">148% HP · 150% DMG · +2 Bonus Drones</span>
+        <span class="dl-sub">Fast strafing & lethal bosses</span>
+      </button>
+    </div>
+    <div class="dim small" style="text-align:center;padding:0 14px 12px">Each wave powers up your gun damage (<b>+5% to +25%/wave</b> depending on weapon tier).</div>
   </div>
 </div>
 

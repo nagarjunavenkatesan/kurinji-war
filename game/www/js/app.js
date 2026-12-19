@@ -309,26 +309,36 @@
     if (btn) btn.classList.toggle('off', !powerState.joyVisible);
   }
 
-  // ------------------------------------------------------------------ start AR solo
-  function startArSolo() {
+  // ------------------------------------------------------------------ start AR solo (with Easy / Medium / Hard level!)
+  let lastDroneLevel = 'medium';
+  try { lastDroneLevel = localStorage.getItem('kw_drone_diff') || 'medium'; } catch (e) {}
+
+  function startArSolo(level) {
+    if (level === 'easy' || level === 'medium' || level === 'hard') {
+      lastDroneLevel = level;
+      try { localStorage.setItem('kw_drone_diff', level); } catch (e) {}
+    }
     lastMode = 'ar';
     if (root.KWCalibrate) {
       root.KWCalibrate.start(function (mode) {
         if (mode === 'virtual') {
           startSolo('virtual');
         } else {
-          startSolo('ar');
+          startSolo('ar', lastDroneLevel);
         }
       });
     } else {
-      startSolo('ar');
+      startSolo('ar', lastDroneLevel);
     }
   }
 
   // ------------------------------------------------------------------ start solo
-  function startSolo(mode) {
+  function startSolo(mode, droneLevel) {
     const playMode = (typeof mode === 'string' && (mode === 'ar' || mode === 'virtual')) ? mode : lastMode;
     lastMode = playMode;
+    if (droneLevel === 'easy' || droneLevel === 'medium' || droneLevel === 'hard') {
+      lastDroneLevel = droneLevel;
+    }
     const id = KWUI.state.identity;
     match.mode    = 'solo';
     match.matchId = 'solo-' + Date.now().toString(36);
@@ -352,6 +362,7 @@
       // AR Mode: spawn ONLY close-range 3D AR Drones (no distant 26m horizon arena bots!)
       engine._initArSolo({ selfId: id.id, selfName: id.name, selfColor: id.color, weapon: id.weapon });
       if (root.KWAREnemies) {
+        const diff = root.KWAREnemies.setDifficulty ? root.KWAREnemies.setDifficulty(lastDroneLevel) : { label: 'MEDIUM', color: '#ffb347' };
         root.KWAREnemies.init(engine.scene, engine);
         root.KWAREnemies.onEnemyKilled = function (enemy, isHead) {
           const ks = match.scores[match.selfId];
@@ -359,18 +370,29 @@
           if (sound) sound.kill();
           addKillfeed(KWUI.state.identity.name, enemy.name, engine.weapon, isHead);
         };
-        root.KWAREnemies.onWaveChanged = function (wave, isBoss) {
+        root.KWAREnemies.onWaveChanged = function (wave, isBoss, activeDiff) {
+          const d = activeDiff || diff;
           const wEl = $('hud-wave');
           if (wEl) {
             wEl.style.display = '';
-            wEl.textContent = isBoss ? ('BOSS WAVE ' + wave) : ('WAVE ' + wave);
+            wEl.textContent = (isBoss ? ('BOSS W' + wave) : ('WAVE ' + wave)) + ' · ' + d.label;
+            wEl.style.borderColor = d.color || '#ffb347';
+            wEl.style.color = d.color || '#ffb347';
           }
-          if (root.KWHud) root.KWHud.showBanner(isBoss ? ('WAVE ' + wave + ' · APEX BOSS!') : ('WAVE ' + wave));
+          const pwr = S.computeRunGunDamage ? S.computeRunGunDamage(engine.weapon, wave) : { bonusPct: 0 };
+          const pwrTxt = pwr.bonusPct > 0 ? (' · PWR +' + pwr.bonusPct + '%') : '';
+          if (root.KWHud) root.KWHud.showBanner((isBoss ? ('WAVE ' + wave + ' · APEX BOSS') : ('WAVE ' + wave + ' · ' + d.label)) + pwrTxt);
         };
         root.KWAREnemies.spawnWave(1);
       }
       const wEl = $('hud-wave');
-      if (wEl) { wEl.style.display = ''; wEl.textContent = 'WAVE 1'; }
+      if (wEl) {
+        const d = (root.KWAREnemies && root.KWAREnemies.getDifficulty) ? root.KWAREnemies.getDifficulty() : { label: 'MEDIUM', color: '#ffb347' };
+        wEl.style.display = '';
+        wEl.textContent = 'WAVE 1 · ' + d.label;
+        wEl.style.borderColor = d.color || '#ffb347';
+        wEl.style.color = d.color || '#ffb347';
+      }
     } else {
       if (root.KWAREnemies) root.KWAREnemies.reset();
       const wEl = $('hud-wave');
@@ -599,9 +621,19 @@
     const ammoEl = $('hud-ammo');
     if (ammoEl) ammoEl.textContent = hs.ammo + ' / ' + hs.mag;
 
-    // weapon name
+    // weapon name & per-run power damage badge (AR Drones solo)
     const wnEl = $('hud-weapon-name');
     if (wnEl) { wnEl.textContent = hs.weaponName; wnEl.style.color = hs.weaponColor; }
+    const pwrEl = $('hud-pwr-badge');
+    if (pwrEl) {
+      if (match.mode === 'solo' && engine && engine.mode === 'ar' && !engine.arTagMode && root.KWAREnemies && S.computeRunGunDamage) {
+        const pwr = S.computeRunGunDamage(hs.weapon, root.KWAREnemies.wave || 1);
+        pwrEl.style.display = '';
+        pwrEl.textContent = pwr.bonusPct > 0 ? ('DMG ' + pwr.dmg + ' (+' + pwr.bonusPct + '%)') : ('DMG ' + pwr.dmg + ' (+' + pwr.perWavePct + '%/W)');
+      } else {
+        pwrEl.style.display = 'none';
+      }
+    }
 
     // reload bar
     const rlEl = $('hud-reload-bar');
@@ -910,12 +942,13 @@
       fireBtn.addEventListener('pointercancel',function(){ engine.setFireHeld(false); }, { passive: true });
     }
 
-    // ADS button
+    // ADS / Scope button (left side)
     const adsBtn = $('btn-touch-ads');
     if (adsBtn) {
-      adsBtn.addEventListener('pointerdown', function(){ engine.setAds(true); },  { passive: true });
-      adsBtn.addEventListener('pointerup',   function(){ engine.setAds(false); }, { passive: true });
-      adsBtn.addEventListener('pointercancel',function(){ engine.setAds(false); },{ passive: true });
+      adsBtn.addEventListener('pointerdown', function(){ engine.setAds(true); adsBtn.classList.add('scope-on'); }, { passive: true });
+      const endAds = function(){ engine.setAds(false); adsBtn.classList.remove('scope-on'); };
+      adsBtn.addEventListener('pointerup',     endAds, { passive: true });
+      adsBtn.addEventListener('pointercancel', endAds, { passive: true });
     }
 
     // Power-ups: Cooldown Device + Flash Bang (Light Wars AR)

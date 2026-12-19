@@ -76,6 +76,35 @@
   const WEAPON_ORDER = WEAPONS.map(function (w) { return w.id; });
   const DEFAULT_WEAPON = 'rifle';
 
+  // Per-run / per-wave gun power damage scaling (higher-tier guns gain stronger power each wave!)
+  const GUN_POWER_PER_WAVE = {
+    pistol: 0.05,   // VIPER   +5% / wave
+    smg: 0.08,      // ECHO    +8% / wave
+    rifle: 0.12,    // RATTLER +12% / wave
+    shotgun: 0.15,  // VEGA    +15% / wave
+    sniper: 0.20,   // NOVA    +20% / wave
+    launcher: 0.25  // HALCYON +25% / wave
+  };
+
+  function computeRunGunDamage(weaponId, waveNum) {
+    const w = WEAPON_MAP[weaponId] || WEAPON_MAP[DEFAULT_WEAPON];
+    const perWave = GUN_POWER_PER_WAVE[w.id] != null ? GUN_POWER_PER_WAVE[w.id] : 0.10;
+    const wave = Math.max(1, Math.floor(Number(waveNum) || 1));
+    const mult = Math.min(3.0, Math.round((1 + (wave - 1) * perWave) * 100) / 100);
+    const dmg = Math.max(1, Math.round(w.dmg * mult));
+    const splashDmg = w.splashDmg ? Math.max(1, Math.round(w.splashDmg * mult)) : 0;
+    return {
+      weaponId: w.id,
+      wave: wave,
+      baseDmg: w.dmg,
+      dmg: dmg,
+      splashDmg: splashDmg,
+      mult: mult,
+      bonusPct: Math.round((mult - 1) * 100),
+      perWavePct: Math.round(perWave * 100)
+    };
+  }
+
   // ------------------------------------------------------------------ palette / bots / spawns
   const PLAYER_COLORS = [
     '#ffb347', '#6fd6ff', '#9dff6b', '#ff6b9e', '#b79bff',
@@ -360,6 +389,7 @@
     computeRoster: computeRoster,
     haversineKm: haversineKm, formatDistance: formatDistance, hasCoords: hasCoords, filterNearby: filterNearby,
     maxDamage: maxDamage, computeSplashDamage: computeSplashDamage, computeHitDamage: computeHitDamage,
+    GUN_POWER_PER_WAVE: GUN_POWER_PER_WAVE, computeRunGunDamage: computeRunGunDamage,
     aggregateHits: aggregateHits,
     buildScores: buildScores, sortedScores: sortedScores, formatTime: formatTime
   };

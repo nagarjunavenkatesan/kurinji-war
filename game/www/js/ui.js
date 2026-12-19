@@ -366,8 +366,10 @@
     const sEl = $('armory-stats-rows');
     if (sEl) {
       const dmgVal = w.pellets > 1 ? (w.dmg + ' × ' + w.pellets) : String(w.dmg);
+      const pwr = S.computeRunGunDamage ? S.computeRunGunDamage(sel, 2) : { perWavePct: 10 };
       const rows = [
         ['DAMAGE', dmgVal, w.bars.DMG / 100],
+        ['RUN PWR', '+' + pwr.perWavePct + '% / WAVE', clamp(pwr.perWavePct / 25, 0.2, 1)],
         ['FIRE RATE', w.rpm + ' RPM', w.bars.ROF / 100],
         ['MAG', String(w.mag), w.bars.MAG / 100],
         ['RELOAD', w.reload.toFixed(2) + ' S', clamp(1 - w.reload / 3.4, 0.15, 1)],
@@ -439,6 +441,18 @@
       const sl = $('sens-slider');
       if (sl) sl.value = hooks.getEngineSens();
     }
+  }
+
+  // ------------------------------------------------------------------ drone level modal
+  function openDroneLevelModal() {
+    openModal('modal-drone-level');
+  }
+
+  function pickDroneLevel(level) {
+    const lv = (level === 'easy' || level === 'hard') ? level : 'medium';
+    try { localStorage.setItem('kw_drone_diff', lv); } catch (e) {}
+    closeModal();
+    if (root.KWApp && root.KWApp.startArSolo) root.KWApp.startArSolo(lv);
   }
 
   // ------------------------------------------------------------------ join modal
@@ -824,6 +838,8 @@
     refreshNearby: refreshNearby,
     joinPeer    : joinPeer,
     // lobby
+    openDroneLevelModal: openDroneLevelModal,
+    pickDroneLevel: pickDroneLevel,
     createRoom  : createRoom,
     createArTagRoom: createArTagRoom,
     copyRoomCode: copyRoomCode,
