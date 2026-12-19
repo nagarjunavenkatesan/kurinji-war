@@ -6,10 +6,12 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
 
-[![Android APK](https://img.shields.io/badge/Android-APK%20v1.0.0-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](KurinijiWar-Game-1.0.0.apk)
-[![Size](https://img.shields.io/badge/Size-7.85%20MB-FFB347?style=for-the-badge)](#download--install)
-[![Multiplayer](https://img.shields.io/badge/P2P%20Mesh-No%20Server-22C55E?style=for-the-badge)](#decentralized-p2p-lan-mesh)
+[![Direct Download APK](https://img.shields.io/badge/DIRECT%20DOWNLOAD-APK%20v1.0.0%20(7.85%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
+[![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
+
+### [⬇ Click Here to Directly Download KurinjiWar-Game-1.0.0.apk (7.85 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 
 </div>
 
@@ -17,11 +19,14 @@
 
 ## Download & Install
 
-**[Download KurinjiWar-Game-1.0.0.apk](KurinijiWar-Game-1.0.0.apk)** (`7.85 MB` · Signed APK v1/v2/v3 · Android 7.0+)
+- **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
+- **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.85 MB` (`8,233,400` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `6add4ad31b4eb2677d5e93397562ffc0f04814d381300590f6542c98001d6095`
 
 ### Install on Android Phone
-1. Tap **`KurinjiWar-Game-1.0.0.apk`** in this repository and press **Download**.
-2. Open the downloaded file on your phone (enable *Install unknown apps* if prompted).
+1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
+2. Open the downloaded file (enable *Install unknown apps* if prompted).
 3. Grant **Camera** and **Location** permissions when asked for rear-camera AR and 50 m nearby discovery.
 
 Or install via ADB:
@@ -109,7 +114,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 ## Honest Technical Notes
 
 - In **AR Tag Friends** mode, detection runs completely offline on the rear camera video (`128×96` offscreen canvas at ~19 Hz) combining camera-compensated motion silhouettes and bright phone/team-color beacon highlights. Because standard phone RGB cameras lack depth/LiDAR sensors, turning **`BEACON ON`** (or wearing a vivid team color) makes locking onto stationary friends far more reliable.
-- Same Wi-Fi network or mobile hotspot is required for LAN multicast peer discovery.
+- **Hybrid Connectivity:** Works across **4G/5G Mobile Data & different Wi-Fi networks** via TLS WebSocket MQTT Relay (`broker.emqx.io` → `broker.hivemq.com` auto-failover; hashed room tags, no personal data) **and** on offline **same Wi-Fi / hotspot** via native UDP multicast + broadcast mesh (`MulticastLock`).
 
 ---
 
@@ -119,8 +124,10 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 |---|---|---|
 | `logic.test.js` | **10 / 10 PASS** | Weapons, room codes, 10-player roster cap, haversine distance, damage caps, scores, spawns |
 | `combat_hp.test.js` | **6 / 6 PASS** | `MatchNet` hit→HP decrease regression (`w` key), all 6 weapons killing at `0` HP, headshots, rocket splash, `AR TAG` hit delivery, blank wall hidden / beacon lock / zero ghost lock |
-| `room_50m.test.js` | **2 / 2 PASS** | `50 m` nearby filter (`28 m` in / `85 m` & `1 km` out), Create Room → Guest Join → roster sync → match start |
-| `net.test.js` | **6 / 6 PASS** | 11-peer cap, all-ready start, coordinator rules, poses/shots/hits/deaths/respawns |
+| `room_50m.test.js` | **3 / 3 PASS** | `50 m` nearby filter (`28 m` in / `85 m` & `1 km` out), Create Room → Guest Join → roster sync → match start, `parseRoomInvite` (`CODE` & `CODE@IP:PORT`) |
+| `relay_hybrid.test.js` | **6 / 6 PASS** | CGNAT detection (`100.103.169.74`), MQTT v3.1.1 binary codec, geohash-5 overlap, 4G/5G 50 m nearby + room join, LAN/Cloud dedupe, HiveMQ broker failover |
+| `friends_e2e.test.js` | **1 / 1 PASS** | Full Play With Friends lifecycle incl. `MIN_PLAYERS = 2` enforcement, AR mode sync, combat, leave & rejoin |
+| `net.test.js` | **6 / 6 PASS** | 11-peer cap, all-ready start, coordinator rules, 1-player start blocked, poses/shots/hits/deaths/respawns |
 
 ---
 
