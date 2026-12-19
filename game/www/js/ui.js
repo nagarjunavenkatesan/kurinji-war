@@ -464,6 +464,7 @@
       onNotice : onLobbyNotice
     });
     state.lobby = lobby;
+    lobby.setArMode(!!state.lobbyAr);
     const res = lobby.start(room);
     const livePort = (res && res.port) || t.port || 0;
     // Advertise real UDP port immediately so friends' NearbyService beacons can direct-seed us!
@@ -522,13 +523,16 @@
     const rcEl = $('lobby-room-code');
     if (rcEl) rcEl.textContent = snap.room || '';
 
-    // status
+    // status (strictly 2-10 players for Play With Friends / AR Tag Friends)
     const stEl = $('lobby-status');
     if (stEl) {
+      const cnt = snap.roster ? snap.roster.length : 0;
+      const minP = snap.min || S.MIN_PLAYERS || 2;
       let txt = '';
       if (snap.pendingStart) txt = 'Starting in ' + Math.ceil(Math.max(0, snap.pendingStart.localStartAt - Date.now()) / 1000) + 's\u2026';
-      else if (snap.roster && snap.roster.length >= S.MAX_PLAYERS) txt = 'Room full (10/10)';
-      else txt = (snap.roster ? snap.roster.length : 0) + ' / ' + S.MAX_PLAYERS + ' players';
+      else if (cnt >= S.MAX_PLAYERS) txt = 'Room full (' + S.MAX_PLAYERS + '/' + S.MAX_PLAYERS + ')';
+      else if (cnt < minP) txt = cnt + ' / ' + S.MAX_PLAYERS + ' players \u2022 Need ' + (minP - cnt) + ' more friend to play (Min ' + minP + ', Max ' + S.MAX_PLAYERS + ')';
+      else txt = cnt + ' / ' + S.MAX_PLAYERS + ' players (Min ' + minP + ', Max ' + S.MAX_PLAYERS + ')';
       stEl.textContent = txt;
     }
     const niEl = $('lobby-net-info');
@@ -578,7 +582,16 @@
       rdyBtn.className    = 'btn ' + (meReady ? 'btn-secondary' : 'btn-primary');
     }
     const startBtn = $('btn-start-match');
-    if (startBtn) startBtn.style.display = isCoord ? '' : 'none';
+    if (startBtn) {
+      startBtn.style.display = isCoord ? '' : 'none';
+      const cnt = snap.roster ? snap.roster.length : 0;
+      const minP = snap.min || S.MIN_PLAYERS || 2;
+      const canStart = !!snap.canStart;
+      startBtn.disabled = !canStart;
+      if (cnt < minP) startBtn.textContent = 'WAITING (' + cnt + '/' + minP + ' MIN)';
+      else if (!snap.allReady) startBtn.textContent = 'WAITING READY';
+      else startBtn.textContent = '▶ START MATCH';
+    }
   }
 
   // ------------------------------------------------------------------ toasts / modals
@@ -669,8 +682,16 @@
   }
 
   function createRoom() {
+    state.lobbyAr = false;
     const room = S.generateRoomCode();
-    showToast('Creating room ' + room + '…', 1500);
+    showToast('Creating room ' + room + ' (2–10 players)…', 1600);
+    createLobby(room, null, null);
+  }
+
+  function createArTagRoom() {
+    state.lobbyAr = true;
+    const room = S.generateRoomCode();
+    showToast('AR Tag Friends room ' + room + ' — share code (Min 2, Max 10)!', 2200);
     createLobby(room, null, null);
   }
 
@@ -723,7 +744,13 @@
 
   function startNow() {
     if (!state.lobby) return;
-    if (!state.lobby.startNow()) showToast('Not all players are ready', 1800);
+    const snap = state.lobby.getState ? state.lobby.getState() : state.lobbySnap;
+    const minP = S.MIN_PLAYERS || 2;
+    if (snap && snap.roster && snap.roster.length < minP) {
+      showToast('Need at least ' + minP + ' players to play (Max ' + S.MAX_PLAYERS + ')', 2200);
+      return;
+    }
+    if (!state.lobby.startNow()) showToast('Waiting for all players to ready up', 1800);
   }
 
   function setReady() {
@@ -798,6 +825,7 @@
     joinPeer    : joinPeer,
     // lobby
     createRoom  : createRoom,
+    createArTagRoom: createArTagRoom,
     copyRoomCode: copyRoomCode,
     copyInvite  : copyInvite,
     openJoinModal: openJoinModal,

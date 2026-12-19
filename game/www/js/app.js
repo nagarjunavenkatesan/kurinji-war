@@ -247,50 +247,16 @@
     KWUI.showToast(powerState.beaconOn ? 'OPTICAL BEACON ON — friends lock faster!' : 'Optical beacon off', 1300);
   }
 
-  // ------------------------------------------------------------------ start AR Tag Friends (LIVE REAR CAMERA, NO WALLHACKS!)
-  async function startArTag() {
-    lastMode = 'tag';
-    const id = KWUI.state.identity;
-    match.mode = 'solo';
-    match.matchId = 'tag-' + Date.now().toString(36);
-    match.selfId = id.id;
-    match.seenHits = new Set();
-    engine.setLive(false);
-    engine.setInputEnabled(false);
-    engine.arTagMode = true;
-    engine.setMode('ar');
-    engine._initArSolo({ selfId: id.id, selfName: id.name, selfColor: id.color, weapon: id.weapon });
-    if (root.KWAREnemies) root.KWAREnemies.reset();
-    if (root.KWVisionAR) root.KWVisionAR.setEnabled(true);
-
-    // Force rear camera directly
-    let camOk = false;
-    if (root.KWAr) {
-      root.KWAr.setMode('ar');
-      await root.KWAr.init(document.getElementById('ar-video'));
-      camOk = root.KWAr.hasCamera();
+  // ------------------------------------------------------------------ start AR Tag Friends (2-10 players multiplayer ONLY, not solo!)
+  function startArTag() {
+    if (root.KWUI && root.KWUI.createArTagRoom) {
+      root.KWUI.createArTagRoom();
+      return;
     }
-
-    // Hide joystick by default (walk around physically with your phone like Light Wars AR!)
-    powerState.joyVisible = false;
-    document.body.classList.add('joy-hidden');
-    const jLbl = $('joy-toggle-lbl'); if (jLbl) jLbl.textContent = 'WALK AR';
-    const bBtn = $('btn-beacon-toggle'); if (bBtn) bBtn.style.display = '';
-    const wEl = $('hud-wave'); if (wEl) wEl.style.display = 'none';
-    const cSt = $('ar-cam-status');
-    if (cSt) {
-      cSt.style.display = '';
-      cSt.textContent = camOk ? '● REAR CAM LIVE — SCANNING' : '⚠ CAMERA PERMISSION NEEDED';
+    if (root.KWUI && root.KWUI.createRoom) {
+      root.KWUI.state.lobbyAr = true;
+      root.KWUI.createRoom();
     }
-
-    match.lineup = engine.getSoloLineup();
-    match.scores = S.buildScores(match.lineup);
-    powerState.cool = 3; powerState.flash = 3; powerState.heat = 0;
-    updatePowerBadges();
-    KWUI.setScreen('match');
-    if (KWUI.state.transport) KWUI.state.transport.keepScreenOn(true);
-    if (sound) sound.startAmbient();
-    beginCountdown();
   }
 
   function updatePowerBadges() {

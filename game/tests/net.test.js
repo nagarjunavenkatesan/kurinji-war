@@ -305,16 +305,17 @@ function makePeers(hub, count, room, prefix) {
     // Invalid weapon ignored.
     peers[1].lobby.setProfile({ weapon: 'bogus' });
     assert.equal(peers[1].lobby.me.weapon, 'sniper');
-    // Single player room cannot auto-start, but coordinator may start alone manually.
+    // Single player room CANNOT auto-start OR manually start (MIN_PLAYERS = 2 required for multiplayer/AR Tag Friends).
     const solo = new MockTransport(hub);
     let started = null;
     const lobby = new N.Lobby({ transport: solo, identity: { id: 'solo1', name: 'Solo', color: '#ffb347', weapon: 'pistol' }, onStart: (info) => { started = info; } });
     lobby.start('SOLO1');
-    assert.equal(lobby.startNow(), true);
-    await waitFor('solo start fires', 5000, () => started !== null);
-    assert.equal(started.lineup.length, 1);
-    assert.equal(started.selfId, 'solo1');
-    assert.ok(lobby.getState().paused);
+    lobby.setReady(true);
+    assert.equal(lobby.getState().hasMinPlayers, false);
+    assert.equal(lobby.getState().canStart, false);
+    assert.equal(lobby.startNow(), false);
+    await sleep(300);
+    assert.equal(started, null);
     lobby.leave();
     peers.forEach((p) => { p.lobby.leave(); });
   });

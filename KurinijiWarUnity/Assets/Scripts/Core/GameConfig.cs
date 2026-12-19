@@ -160,8 +160,9 @@ namespace KurinijiWar.Core
         public const string AppName = "KURINJI WAR";
         public const string AppTagline = "TACTICAL AR LASER TAG";
         public const string AppVersion = "1.0.0";
-        public const int MaxPlayersFFA = 4;
-        public const int MaxPlayersTeam = 6;
+        public const int MinPlayersMultiplayer = 2;
+        public const int MaxPlayersFFA = 10;
+        public const int MaxPlayersTeam = 10;
         public const int MatchSecondsFFA = 180;
         public const int MatchSecondsTeam = 210;
         public const int ScoreLimitFFA = 15;

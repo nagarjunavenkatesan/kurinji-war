@@ -514,7 +514,8 @@
   const BEAT_MS = 850;
   const PEER_TIMEOUT_MS = 5200;
   const ALL_READY_DELAY_MS = 900;
-  const MAX_LINEUP = S.MAX_PLAYERS;
+  const MIN_LINEUP = S.MIN_PLAYERS || 2;
+  const MAX_LINEUP = S.MAX_PLAYERS || 10;
 
   class Lobby {
     constructor(opts) {
@@ -654,22 +655,26 @@
       const selfAccepted = roster.some((p) => p.id === this.me.id);
       const coordinator = roster.length ? roster[0].id : null;
       const allReady = roster.length > 0 && roster.every((p) => !!p.ready);
+      const hasMinPlayers = roster.length >= MIN_LINEUP;
+      const canStart = (coordinator === this.me.id) && selfAccepted && hasMinPlayers && allReady;
       return {
         room: this.room, me: this.me, ready: this.ready, arMode: this.arMode, selfAccepted: selfAccepted,
         roster: roster, waiting: waiting, coordinator: coordinator, allReady: allReady,
-        rosterSize: roster.length, max: MAX_LINEUP, port: this.port || 0,
+        hasMinPlayers: hasMinPlayers, canStart: canStart,
+        rosterSize: roster.length, min: MIN_LINEUP, max: MAX_LINEUP, port: this.port || 0,
         transportPeers: this.transportPeers.size, paused: this.paused,
         pendingStart: this.pendingStart ? { matchId: this.pendingStart.matchId, localStartAt: this.pendingStart.localStartAt, coordinator: this.pendingStart.coordinator, arMode: !!this.pendingStart.arMode } : null,
         isCoordinator: coordinator === this.me.id
       };
     }
 
-    /** Coordinated start (called when clicking Start as the coordinator). */
+    /** Coordinated start (requires MIN_LINEUP..MAX_LINEUP players and everyone ready — no solo lobby starts). */
     startNow() {
       if (this.paused || this.pendingStart || this.started) return false;
       const snap = this._snapshot();
       if (!snap.isCoordinator || !snap.selfAccepted) return false;
-      if (snap.roster.length > 1 && !snap.allReady) return false;
+      if (snap.roster.length < MIN_LINEUP) return false;
+      if (!snap.allReady) return false;
       this._beginStart(snap.roster);
       return true;
     }
@@ -707,7 +712,7 @@
         lineup.push(clean);
         if (lineup.length >= MAX_LINEUP) break;
       }
-      if (!lineup.length || !seen.has(this.me.id)) return; // not in the started roster
+      if (lineup.length < MIN_LINEUP || !seen.has(this.me.id)) return; // require 2-10 players and self in roster
       const delay = S.clamp((Number(p.startAt) || 0) - (Number(p.ts) || 0), 500, 6000) || S.COUNTDOWN_MS;
       this.pendingStart = { matchId: p.matchId, mc: p.mc, lineup, arMode: !!p.arMode, localStartAt: Date.now() + delay, coordinator: from, ts: Number(p.ts) || Date.now(), startAt: Number(p.startAt) || 0 };
       this._changed(true);
@@ -750,7 +755,7 @@
       if (this._prune()) this._changed(false);
       const snap = this._snapshot();
       if (snap.selfAccepted && snap.isCoordinator) {
-        if (snap.roster.length >= 2 && snap.allReady) {
+        if (snap.roster.length >= MIN_LINEUP && snap.allReady) {
           if (!this.allReadySince) this.allReadySince = now;
           if (now - this.allReadySince >= ALL_READY_DELAY_MS) {
             this._beginStart(snap.roster);

@@ -95,7 +95,16 @@ async function waitFor(cond, timeoutMs, stepMs) {
 
     let friend2 = null;
     try {
+      assert.strictEqual(S.MIN_PLAYERS, 2, 'MIN_PLAYERS must be 2');
+      assert.strictEqual(S.MAX_PLAYERS, 10, 'MAX_PLAYERS must be 10');
+
       host.start(room);
+      host.setReady(true);
+      assert.strictEqual(host.getState().hasMinPlayers, false, '1 player must NOT satisfy MIN_PLAYERS=2');
+      assert.strictEqual(host.getState().canStart, false, 'host alone must NOT be able to start');
+      assert.strictEqual(host.startNow(), false, 'startNow() MUST reject 1-player solo lobby');
+      host.setReady(false);
+
       await new Promise(r => setTimeout(r, 80));
       friend.start(parsed.room);
       intruder.start('WRONG9');

@@ -10,6 +10,7 @@
   'use strict';
 
   const APP_VERSION = '1.0.0';
+  const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 10;
   const SCORE_LIMIT = 25;
   const MATCH_SECONDS = 300;
@@ -340,6 +341,7 @@
 
   return {
     APP_VERSION: APP_VERSION,
+    MIN_PLAYERS: MIN_PLAYERS,
     MAX_PLAYERS: MAX_PLAYERS,
     SCORE_LIMIT: SCORE_LIMIT,
     MATCH_SECONDS: MATCH_SECONDS,
