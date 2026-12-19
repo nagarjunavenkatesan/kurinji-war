@@ -46,9 +46,9 @@ adb install -r KurinijiWar-Game-1.0.0.apk
 
 | Mode | Players | How It Plays |
 |---|---|---|
-| **AR Tag Friends** | 1–10 (Real World) | Live **rear-camera viewfinder** with optical target lock (motion silhouette + phone/team-color beacon). **Strict no-wallhack hiding:** friends behind walls or cover are never shown and cannot be hit. Broadcasts encrypted P2P tag hits straight to friends' phones. |
-| **AR Drones** | Solo | Close-to-mid-range **3D tactical drones** (`4.2 m – 7.1 m` around you in your real space) with Scout, Shield, Bomber variants and every 3rd wave an **APEX BOSS**. |
-| **Virtual Arena** | 1–10 (Online / Bots) | Full 3D tactical arena with cover barriers, AI bot opponents, virtual movement joystick, jump, and instant respawns. |
+| **AR Tag Friends** | **2–10** (Real World) | Live **rear-camera viewfinder** with optical target lock (motion silhouette + phone/team-color beacon). **Strict no-wallhack hiding:** friends behind walls or cover are never shown and cannot be hit. Requires at least 2 players (max 10) — not solo. |
+| **AR Drones (Solo)** | Solo (1) | Close-to-mid-range **3D tactical drones** (`4.2 m – 7.1 m` around you in your real space) with Scout, Shield, Bomber variants and every 3rd wave an **APEX BOSS**. |
+| **Virtual Arena** | **2–10** Friends *(or Solo)* | Full 3D tactical arena with cover barriers, virtual movement joystick, jump, and instant respawns. Friends lobby requires 2–10 players; Solo Virtual stays available for 1-player practice. |
 
 ---
 
@@ -94,7 +94,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 - **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (auto-generates `Guest_XXXX` + unique peer ID) — no account or password required. Switch guest profiles anytime from Home via **`⇄ GUEST`**.
 - **50 Meter Nearby Discovery (4G/5G + Wi-Fi):** Uses **Geohash-5 + 8 neighbor buckets** over **TLS WebSocket MQTT (`wss://`)** combined with local **LAN UDP multicast/broadcast**, then filters strictly to **`5 m – 50 m`** via GPS/Network Haversine distance. Works even when one friend is on Jio 5G and the other is on Airtel 4G!
-- **Create Room / Join Room (Works Anywhere):** Share the generated room code (`3W7H4`). Connects automatically over **Hybrid Cloud Relay** (EMQX → HiveMQ auto-failover) + **Offline LAN UDP Mesh** with message deduplication — works on **4G/5G Mobile Data, different Wi-Fi networks, AND offline hotspots**. Up to 10 players per room.
+- **Create Room / Join Room (2–10 Players Required):** Share the generated room code (`3W7H4`). Connects automatically over **Hybrid Cloud Relay** (EMQX → HiveMQ auto-failover) + **Offline LAN UDP Mesh** with message deduplication — works on **4G/5G Mobile Data, different Wi-Fi networks, AND offline hotspots**. Requires **at least 2 players (Max 10)** to start — cannot start solo.
 
 ---
 
