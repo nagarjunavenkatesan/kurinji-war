@@ -6,12 +6,12 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android phone — no extra hardware, no central server required.**
 
-[![Direct Download APK](https://img.shields.io/badge/DIRECT%20DOWNLOAD-APK%20v1.0.0%20(7.85%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Direct Download APK](https://img.shields.io/badge/DIRECT%20DOWNLOAD-APK%20v1.0.0%20(7.86%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
-### [⬇ Click Here to Directly Download KurinjiWar-Game-1.0.0.apk (7.85 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+### [⬇ Click Here to Directly Download KurinjiWar-Game-1.0.0.apk (7.86 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 
 </div>
 
@@ -21,8 +21,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.85 MB` (`8,233,400` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `6add4ad31b4eb2677d5e93397562ffc0f04814d381300590f6542c98001d6095`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.86 MB` (`8,241,592` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `044b9017513932093e72cdc6d5e47e251ba5586ac0276effe85c60b1f9d36378`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
@@ -52,7 +52,7 @@ adb install -r KurinijiWar-Game-1.0.0.apk
 | Mode | Players | How It Plays |
 |---|---|---|
 | **AR Tag Friends** | **2–10** (Real World) | Live **rear-camera viewfinder** with optical target lock (motion silhouette + phone/team-color beacon). **Strict no-wallhack hiding:** friends behind walls or cover are never shown and cannot be hit. Requires at least 2 players (max 10) — not solo. |
-| **AR Drones (Solo)** | Solo (1) | Close-to-mid-range **3D tactical drones** (`4.2 m – 7.1 m` around you in your real space) with Scout, Shield, Bomber variants and every 3rd wave an **APEX BOSS**. |
+| **AR Drones (Solo)** | Solo (1) | Close-to-mid-range **3D tactical drones** with selectable **`EASY` / `MEDIUM` / `HARD`** difficulty levels, per-wave **gun-based power damage** (`+5%` to `+25%/wave`), Scout/Shield/Bomber variants, and every 3rd wave an **APEX BOSS**. |
 | **Virtual Arena** | **2–10** Friends *(or Solo)* | Full 3D tactical arena with cover barriers, virtual movement joystick, jump, and instant respawns. Friends lobby requires 2–10 players; Solo Virtual stays available for 1-player practice. |
 
 ---
@@ -81,7 +81,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 | Control | Function |
 |---|---|
 | **`FIRE`** *(large red button)* | Fire blaster (hold for full-auto weapons) |
-| **`AIM`** | Aim down sights / Sniper scope zoom |
+| **`SCOPE`** *(left side)* | Aim down sights / Sniper scope zoom (left-thumb ergonomic placement) |
 | **`VENT`** | Reload / vent weapon |
 | **`⇄ GUN`** & Bottom Bar | Cycle or jump directly to any of the 6 weapons |
 | **`JUMP`** | Jump in Virtual Arena |
