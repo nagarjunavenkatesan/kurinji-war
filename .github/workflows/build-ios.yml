@@ -9,12 +9,17 @@ on:
       - 'game/www/**'
       - '.github/workflows/build-ios.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-ios:
     runs-on: macos-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout source branch
         uses: actions/checkout@v4
+        with:
+          ref: source
 
       - name: Sync shared web game bundle into iOS project
         run: |
@@ -41,14 +46,48 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             build
 
-      - name: Package unsigned IPA
+      - name: Verify bundled web assets & package unsigned IPA
         run: |
+          test -f ios/build/Build/Products/Release-iphoneos/KurinjiWar.app/www/index.html
           mkdir -p ios/dist/Payload
           cp -R ios/build/Build/Products/Release-iphoneos/KurinjiWar.app ios/dist/Payload/
           cd ios/dist && zip -r KurinijiWar-iOS-1.0.0.ipa Payload
+          ls -lh KurinijiWar-iOS-1.0.0.ipa
+          shasum -a 256 KurinijiWar-iOS-1.0.0.ipa
 
       - name: Upload KurinjiWar iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: KurinjiWar-iOS-1.0.0.ipa
           path: ios/dist/KurinijiWar-iOS-1.0.0.ipa
+
+      - name: Publish IPA directly to main branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf /tmp/kw-main
+          git clone --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" /tmp/kw-main
+          cp ios/dist/KurinijiWar-iOS-1.0.0.ipa /tmp/kw-main/KurinijiWar-iOS-1.0.0.ipa
+          cd /tmp/kw-main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add KurinijiWar-iOS-1.0.0.ipa
+          if git diff --cached --quiet; then
+            echo "IPA unchanged — skipping commit."
+          else
+            git commit -m "Publish KurinijiWar-iOS-1.0.0.ipa [skip ci]"
+            git push origin main
+          fi
+
+      - name: Publish/update ios-latest GitHub Release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view ios-latest >/dev/null 2>&1; then
+            gh release upload ios-latest ios/dist/KurinijiWar-iOS-1.0.0.ipa --clobber
+          else
+            gh release create ios-latest ios/dist/KurinijiWar-iOS-1.0.0.ipa \
+              --title "Kurinji War iOS v1.0.0 (Unsigned IPA)" \
+              --notes "Unsigned iOS IPA built automatically from the source branch via macos-latest. Install on iPhone using AltStore, Sideloadly, or Xcode signing with your Apple ID."
+          fi
