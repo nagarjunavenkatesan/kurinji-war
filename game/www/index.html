@@ -347,15 +347,38 @@
 
 <!-- ═══════════════════════ MODALS ════════════════════════════ -->
 
-<!-- Armory -->
-<div id="modal-armory" class="modal" style="display:none">
-  <div class="modal-box">
-    <div class="modal-header">
-      <span class="modal-title">⚔ ARMORY</span>
-      <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
+<!-- Full-Screen Interactive 3D Armory Showcase (Light Wars AR Style!) -->
+<div id="modal-armory" class="armory-screen" style="display:none">
+  <div class="armory-bg-rays"></div>
+  <div class="armory-topbar">
+    <button class="armory-back" onclick="KWUI.closeModal()">‹</button>
+    <div class="armory-nav">
+      <button class="armory-tab" onclick="KWUI.closeModal()">HOME</button>
+      <button class="armory-tab active">ARMORY</button>
+      <button class="armory-tab" onclick="KWUI.closeModal();KWUI.createRoom()">LOBBY</button>
     </div>
-    <div id="armory-list" class="armory-list"></div>
+    <div class="armory-badge-right">3D PREVIEW</div>
   </div>
+
+  <div class="armory-stage">
+    <div class="armory-hero-title">
+      <div id="armory-wep-title" class="armory-wep-name">VIPER</div>
+      <div id="armory-wep-rarity" class="armory-wep-rarity">UNCOMMON</div>
+      <div class="armory-drag-hint">◄ DRAG TO ROTATE 3D GUN ►</div>
+    </div>
+
+    <canvas id="armory-canvas"></canvas>
+
+    <div class="armory-stats-panel">
+      <div id="armory-stats-rows"></div>
+      <div class="armory-cta-row">
+        <button class="armory-btn-try" onclick="KWUI.tryCurrentWeapon()">▶ TRY</button>
+        <button id="armory-btn-equip" class="armory-btn-equip" onclick="KWUI.equipSelectedArmory()">EQUIP</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="armory-list" class="armory-carousel"></div>
 </div>
 
 <!-- Settings -->
@@ -450,6 +473,7 @@
 <script src="js/shared.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/arena.js"></script>
+<script src="js/armory3d.js"></script>
 <script src="js/avatars.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/net.js"></script>

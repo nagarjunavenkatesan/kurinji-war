@@ -941,7 +941,169 @@ body.joy-hidden .touch-powerups {
 .modal-close { background: none; border: none; color: var(--dim); font-size: 20px; cursor: pointer; padding: 0 2px; }
 .modal-close:hover { color: var(--text); }
 
-/* armory */
+/* ================================================================
+   FULL-SCREEN 3D ARMORY SHOWCASE  (#modal-armory) — Light Wars AR Style
+   ================================================================ */
+.armory-screen {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column;
+  background: radial-gradient(circle at 42% 48%, #165e4d 0%, #0d2b3a 48%, #080f1f 100%);
+  overflow: hidden;
+}
+.armory-bg-rays {
+  position: absolute; inset: -30%;
+  background: repeating-conic-gradient(from 0deg, rgba(80,255,190,0.045) 0deg 10deg, transparent 10deg 24deg);
+  pointer-events: none;
+}
+.armory-topbar {
+  position: relative; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: max(env(safe-area-inset-top, 0px), 10px) 16px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  background: rgba(6, 14, 28, 0.55);
+  backdrop-filter: blur(8px);
+}
+.armory-back {
+  width: 38px; height: 34px; border-radius: 6px;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
+  color: #fff; font-size: 24px; line-height: 1; cursor: pointer;
+}
+.armory-nav { display: flex; gap: 22px; }
+.armory-tab {
+  background: none; border: none; color: #9db3cc;
+  font-family: var(--ff-h); font-size: 13px; font-weight: 700;
+  letter-spacing: 0.1em; padding: 6px 4px; cursor: pointer;
+  border-bottom: 3px solid transparent;
+}
+.armory-tab.active { color: #ffffff; border-bottom-color: #22c55e; }
+.armory-badge-right {
+  font-family: var(--ff-h); font-size: 10px; color: #54e6c4;
+  border: 1px solid rgba(84,230,196,0.45); border-radius: 12px; padding: 4px 10px;
+}
+
+.armory-stage {
+  position: relative; flex: 1; min-height: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 18px;
+}
+#armory-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  touch-action: none; cursor: grab; z-index: 1;
+}
+#armory-canvas:active { cursor: grabbing; }
+
+.armory-hero-title {
+  position: relative; z-index: 2; align-self: flex-start;
+  padding: 12px 6px; pointer-events: none;
+}
+.armory-wep-name {
+  font-family: var(--ff-h); font-size: clamp(28px, 4.4vw, 44px);
+  font-weight: 900; font-style: italic; color: #ffffff;
+  letter-spacing: 0.06em; text-shadow: 0 4px 20px rgba(0,0,0,0.65);
+}
+.armory-wep-rarity {
+  font-family: var(--ff-h); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.18em; color: #22c55e; margin-top: 2px;
+}
+.armory-drag-hint {
+  font-family: var(--ff-h); font-size: 9px; color: rgba(255,255,255,0.55);
+  margin-top: 10px; letter-spacing: 0.12em;
+}
+
+.armory-stats-panel {
+  position: relative; z-index: 3;
+  width: min(295px, 38vw);
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px; border-radius: 10px;
+  background: rgba(8, 18, 36, 0.78);
+  border: 1px solid rgba(79, 216, 255, 0.25);
+  backdrop-filter: blur(8px);
+}
+.arm-stat-row { display: flex; flex-direction: column; gap: 3px; }
+.arm-stat-head { display: flex; justify-content: space-between; font-family: var(--ff-h); font-size: 10px; letter-spacing: 0.08em; }
+.arm-stat-head .lbl { color: #a7bedb; }
+.arm-stat-head .val { color: #ffffff; font-weight: 700; }
+.arm-ticks { display: flex; gap: 2px; }
+.arm-tick { flex: 1; height: 6px; border-radius: 1px; background: rgba(255,255,255,0.12); }
+.arm-tick.on { background: #38e8ff; box-shadow: 0 0 6px rgba(56,232,255,0.6); }
+
+.armory-cta-row { display: flex; gap: 8px; margin-top: 6px; }
+.armory-btn-try {
+  flex: 1; padding: 10px 8px; border-radius: 4px; cursor: pointer;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.28);
+  color: #fff; font-family: var(--ff-h); font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+}
+.armory-btn-equip {
+  flex: 1.5; padding: 10px 8px; border-radius: 4px; cursor: pointer;
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border: 1px solid #60a5fa; color: #fff;
+  font-family: var(--ff-h); font-size: 12px; font-weight: 800; letter-spacing: 0.1em;
+}
+.armory-btn-equip.equipped {
+  background: linear-gradient(135deg, #059669, #10b981); border-color: #6ee7b7;
+}
+
+.armory-carousel {
+  position: relative; z-index: 3;
+  display: flex; gap: 10px; overflow-x: auto;
+  padding: 10px 14px max(env(safe-area-inset-bottom, 0px), 10px);
+  background: rgba(6, 12, 24, 0.72);
+  border-top: 1px solid rgba(255,255,255,0.08);
+}
+.arm-card {
+  position: relative; flex: 0 0 156px; height: 92px;
+  border-radius: 6px; cursor: pointer; overflow: hidden;
+  border: 2px solid var(--rc, #22c55e);
+  background: linear-gradient(160deg, rgba(16,32,58,0.95) 0%, #0b2436 100%);
+  background: linear-gradient(160deg, rgba(16,32,58,0.95) 0%, color-mix(in srgb, var(--rc, #22c55e) 35%, #081224) 100%);
+  display: flex; flex-direction: column; justify-content: flex-end;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.arm-card.selected { box-shadow: 0 0 18px var(--rc, #22c55e); transform: translateY(-3px); border-color: #ffffff; }
+.arm-card-img {
+  position: absolute; inset: 0 0 18px 0;
+  width: 100%; height: 74px; object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0,0,0,0.65));
+  pointer-events: none;
+}
+.arm-card-check {
+  position: absolute; top: 4px; left: 5px;
+  font-size: 11px; color: #22c55e; font-weight: 900;
+  background: rgba(0,0,0,0.7); border-radius: 4px; padding: 1px 4px;
+}
+.arm-card-foot {
+  position: relative; z-index: 2;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 2px 6px; background: rgba(6,12,24,0.88);
+  font-family: var(--ff-h); font-size: 9px; font-weight: 700;
+}
+.arm-card-name { color: #fff; font-style: italic; }
+.arm-card-rar  { color: var(--rc, #22c55e); font-size: 8px; }
+
+/* ================================================================
+   LOBBY 3D GUN CARDS — Matching Screenshot 1 (NOVA / ECHO / VEGA / HALCYON)
+   ================================================================ */
+.lobby-roster {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+}
+.lobby-card {
+  position: relative;
+  display: flex; flex-direction: column; justify-content: space-between;
+  min-height: 122px; padding: 8px; border-radius: 6px;
+  background: rgba(15, 29, 54, 0.92);
+  border: 1.5px solid rgba(130, 160, 200, 0.25);
+}
+.lobby-card.self { border-color: #3b82f6; box-shadow: 0 0 14px rgba(59,130,246,0.35); }
+.lobby-card-img { width: 100%; height: 74px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.65)); }
+.lobby-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px; }
+.lobby-card-name { font-family: var(--ff-h); font-size: 11px; font-weight: 700; color: #fff; letter-spacing: 0.06em; }
+.lobby-card-tag  { font-family: var(--ff-h); font-size: 9px; font-weight: 700; color: #ff8a4c; }
+.lobby-card-tag.ready { color: #22c55e; }
+.lobby-card-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* armory legacy classes (kept harmless) */
 .armory-list { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .armory-card {
   padding: 10px 12px; background: rgba(0,0,0,0.25);

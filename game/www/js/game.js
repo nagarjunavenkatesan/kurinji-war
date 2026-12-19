@@ -657,6 +657,11 @@
     rx += this.kick * 0.085;
     pos.y += this.kick * 0.008;
 
+    // mechanical slide / bolt / pump blowback animation on every shot!
+    if (model.slide) {
+      model.slide.position.z = (model.slideRestZ || 0) + Math.min(0.068, this.kick * 0.052);
+    }
+
     // reload animation
     if (this.reloading) {
       const t = clamp((now - this.reloadStart) / Math.max(1, this.reloadEnd - this.reloadStart), 0, 1);

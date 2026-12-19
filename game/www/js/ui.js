@@ -292,23 +292,87 @@
     }).join('');
   }
 
-  // ------------------------------------------------------------------ armory modal
+  // ------------------------------------------------------------------ 3D armory showcase (Light Wars AR style)
+  let armoryPreviewId = null;
+
+  function renderSegmentedTicks(val01, count) {
+    const onCount = Math.round(clamp(val01, 0, 1) * count);
+    let html = '';
+    for (let i = 0; i < count; i++) html += '<div class="arm-tick' + (i < onCount ? ' on' : '') + '"></div>';
+    return html;
+  }
+
   function renderArmory() {
-    const el = $('armory-list');
-    if (!el) return;
+    if (!armoryPreviewId) armoryPreviewId = state.identity.weapon || S.DEFAULT_WEAPON;
+    const thumbs = (root.KWArena && root.KWArena.getWeaponThumbnails) ? root.KWArena.getWeaponThumbnails() : {};
     const cur = state.identity.weapon;
-    el.innerHTML = S.WEAPON_ORDER.map(function(id){
-      const w = S.WEAPON_MAP[id];
-      function bar(k){ return '<div class="stat-bar"><span>' + k + '</span><div class="bar-track"><div class="bar-fill" style="width:' + w.bars[k] + '%;background:' + w.color + '"></div></div></div>'; }
-      return '<div class="armory-card' + (id===cur?' equipped':'') + '" onclick="KWUI.equipWeapon(\'' + id + '\')">'
-        + '<div class="armory-name" style="color:' + w.color + '">' + esc(w.name) + '</div>'
-        + '<div class="armory-cls dim">' + esc(w.cls) + '</div>'
-        + '<div class="armory-desc dim">' + esc(w.desc) + '</div>'
-        + Object.keys(w.bars).map(bar).join('')
-        + '<button class="btn-equip' + (id===cur?' btn-primary':'') + '" onclick="event.stopPropagation();KWUI.equipWeapon(\'' + id + '\')">'
-        + (id===cur ? '✓ EQUIPPED' : 'EQUIP') + '</button>'
-        + '</div>';
-    }).join('');
+    const sel = S.WEAPON_MAP[armoryPreviewId] ? armoryPreviewId : cur;
+    const w = S.WEAPON_MAP[sel];
+    const meta = (root.KWArmory3D && root.KWArmory3D.getMeta) ? root.KWArmory3D.getMeta(sel) : { codeName: w.name, rarity: 'RARE', rarityColor: w.color, aimSec: '0.20 S' };
+
+    const tEl = $('armory-wep-title');
+    if (tEl) tEl.textContent = meta.codeName || w.name.toUpperCase();
+    const rEl = $('armory-wep-rarity');
+    if (rEl) { rEl.textContent = meta.rarity; rEl.style.color = meta.rarityColor; }
+
+    const sEl = $('armory-stats-rows');
+    if (sEl) {
+      const dmgVal = w.pellets > 1 ? (w.dmg + ' × ' + w.pellets) : String(w.dmg);
+      const rows = [
+        ['DAMAGE', dmgVal, w.bars.DMG / 100],
+        ['FIRE RATE', w.rpm + ' RPM', w.bars.ROF / 100],
+        ['MAG', String(w.mag), w.bars.MAG / 100],
+        ['RELOAD', w.reload.toFixed(2) + ' S', clamp(1 - w.reload / 3.4, 0.15, 1)],
+        ['AIM', meta.aimSec || '0.20 S', clamp(1 - parseFloat(meta.aimSec || '0.20') / 0.42, 0.2, 1)]
+      ];
+      sEl.innerHTML = rows.map(function (r) {
+        return '<div class="arm-stat-row">'
+          + '<div class="arm-stat-head"><span class="lbl">' + r[0] + '</span><span class="val">' + r[1] + '</span></div>'
+          + '<div class="arm-ticks">' + renderSegmentedTicks(r[2], 16) + '</div>'
+          + '</div>';
+      }).join('');
+    }
+
+    const eqBtn = $('armory-btn-equip');
+    if (eqBtn) {
+      const isEq = (sel === cur);
+      eqBtn.textContent = isEq ? '✓ EQUIPPED' : 'EQUIP';
+      eqBtn.className = 'armory-btn-equip' + (isEq ? ' equipped' : '');
+    }
+
+    const el = $('armory-list');
+    if (el) {
+      el.innerHTML = S.WEAPON_ORDER.map(function (id) {
+        const wd = S.WEAPON_MAP[id];
+        const mt = (root.KWArmory3D && root.KWArmory3D.getMeta) ? root.KWArmory3D.getMeta(id) : { codeName: wd.name, rarity: 'RARE', rarityColor: wd.color };
+        const img = thumbs[id] ? '<img class="arm-card-img" src="' + thumbs[id] + '" alt="' + esc(mt.codeName) + '">' : '';
+        return '<div class="arm-card' + (id === sel ? ' selected' : '') + '" style="--rc:' + mt.rarityColor + '" onclick="KWUI.previewArmoryWeapon(\'' + id + '\')">'
+          + img
+          + (id === cur ? '<span class="arm-card-check">✓</span>' : '')
+          + '<div class="arm-card-foot"><span class="arm-card-name">' + esc(mt.codeName) + '</span><span class="arm-card-rar">' + esc(mt.rarity) + '</span></div>'
+          + '</div>';
+      }).join('');
+    }
+
+    if (root.KWArmory3D) root.KWArmory3D.start(sel);
+  }
+
+  function previewArmoryWeapon(id) {
+    armoryPreviewId = id;
+    renderArmory();
+  }
+
+  function equipSelectedArmory() {
+    if (!armoryPreviewId) return;
+    quickEquip(armoryPreviewId);
+    renderArmory();
+    showToast('Equipped ' + ((root.KWArmory3D && root.KWArmory3D.getMeta(armoryPreviewId).codeName) || armoryPreviewId.toUpperCase()), 1300);
+  }
+
+  function tryCurrentWeapon() {
+    if (armoryPreviewId) quickEquip(armoryPreviewId);
+    closeModal();
+    if (root.KWApp && root.KWApp.startArSolo) root.KWApp.startArSolo();
   }
 
   // ------------------------------------------------------------------ settings modal
@@ -380,18 +444,20 @@
     const rEl = $('lobby-roster');
     const me = state.identity;
     if (rEl) {
-      const slots = Array.from({ length: S.MAX_PLAYERS });
+      const thumbs = (root.KWArena && root.KWArena.getWeaponThumbnails) ? root.KWArena.getWeaponThumbnails() : {};
       const roster = snap.roster || [];
-      rEl.innerHTML = roster.map(function(p, i){
+      rEl.innerHTML = roster.map(function(p){
         const isSelf = p.id === me.id;
         const isCoord = p.id === snap.coordinator;
-        const w = S.WEAPON_MAP[p.weapon] || S.WEAPON_MAP.rifle;
-        return '<div class="lobby-slot' + (isSelf?' self':'') + '">'
-          + '<span class="slot-dot" style="background:' + esc(p.color||'#888') + '"></span>'
-          + '<span class="slot-name">' + esc(p.name||'?') + (isSelf?' <em>YOU</em>':'') + (isCoord?' 👑':'') + '</span>'
-          + '<span class="slot-wep dim" style="color:' + esc(w.color) + '">' + esc(w.name.split(' ')[0]) + '</span>'
-          + '<span class="slot-ready ' + (p.ready?'ready':'waiting') + '">' + (p.ready?'✓':'…') + '</span>'
-          + '</div>';
+        const img = thumbs[p.weapon] ? '<img class="lobby-card-img" src="' + thumbs[p.weapon] + '" alt="' + esc(p.weapon) + '">' : '';
+        const tag = isCoord ? 'HOST' : (p.ready ? 'READY' : 'WAIT');
+        return '<div class="lobby-card' + (isSelf?' self':'') + '">'
+          + img
+          + '<div class="lobby-card-foot">'
+          + '<span class="lobby-card-dot" style="background:' + esc(p.color||'#888') + '"></span>'
+          + '<span class="lobby-card-name">' + esc(p.name||'?') + (isSelf?' ★':'') + '</span>'
+          + '<span class="lobby-card-tag' + (p.ready?' ready':'') + '">' + tag + '</span>'
+          + '</div></div>';
       }).join('')
       + (snap.waiting && snap.waiting.length ? '<div class="lobby-waiting dim">+' + snap.waiting.length + ' waiting (room full)</div>' : '');
     }
@@ -458,6 +524,7 @@
 
   function closeModal() {
     if (state.openModal) {
+      if (state.openModal === 'modal-armory' && root.KWArmory3D) root.KWArmory3D.stop();
       const el = $(state.openModal);
       if (el) el.style.display = 'none';
       state.openModal = null;
@@ -607,6 +674,9 @@
     setRadiusMeters: setRadiusMeters,
     quickEquip  : quickEquip,
     equipWeapon : equipWeapon,
+    previewArmoryWeapon: previewArmoryWeapon,
+    equipSelectedArmory: equipSelectedArmory,
+    tryCurrentWeapon: tryCurrentWeapon,
     // nearby
     startScan   : startScan,
     stopScan    : stopScan,

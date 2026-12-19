@@ -248,11 +248,11 @@
     floor.name = 'floor';
     worldGroup.add(floor); worldMeshes.push(floor);
 
-    const wallTex = metalTexture('#3a3d45', '#565b66', '#23252b', 'KURINIJI  //  SECTOR 07');
+    const wallTex = metalTexture('#3a3d45', '#565b66', '#23252b', 'KURINJI  //  SECTOR 07');
     wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping; wallTex.repeat.set(5, 1);
     const wallMat = std(0xffffff, { map: wallTex, roughness: 0.7, metalness: 0.45 });
-    const amberTex = metalTexture('#8a5a2c', '#c98a45', '#4a2d12', 'KURINIJI');
-    const steelTex = metalTexture('#3d5566', '#6b8ea6', '#22313c', 'KURINIJI');
+    const amberTex = metalTexture('#8a5a2c', '#c98a45', '#4a2d12', 'KURINJI');
+    const steelTex = metalTexture('#3d5566', '#6b8ea6', '#22313c', 'KURINJI');
     const amberMat = std(0xffffff, { map: amberTex, roughness: 0.55, metalness: 0.5 });
     const steelMat = std(0xffffff, { map: steelTex, roughness: 0.55, metalness: 0.55 });
     const crateMat = std(0xffffff, { map: crateTexture(), roughness: 0.8, metalness: 0.15 });
@@ -493,230 +493,471 @@
     return t;
   }
 
+  // Helper: extrude a 2D gun side profile (forward=+sx -> -Z, up=+sy -> +Y), centered on X=0 with bevels!
+  function extrudeProfile(g, pts, width, mat, opts) {
+    opts = opts || {};
+    const sh = new THREE.Shape();
+    sh.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+    sh.closePath();
+    if (opts.holes) {
+      for (let h = 0; h < opts.holes.length; h++) {
+        const hp = opts.holes[h];
+        const path = new THREE.Path();
+        path.moveTo(hp[0][0], hp[0][1]);
+        for (let j = 1; j < hp.length; j++) path.lineTo(hp[j][0], hp[j][1]);
+        path.closePath();
+        sh.holes.push(path);
+      }
+    }
+    const bev = opts.bevel == null ? 0.004 : opts.bevel;
+    const geo = new THREE.ExtrudeGeometry(sh, {
+      depth: width,
+      bevelEnabled: bev > 0,
+      bevelThickness: bev,
+      bevelSize: bev,
+      bevelSegments: opts.bevelSeg || 2,
+      curveSegments: 8
+    });
+    geo.translate(0, 0, -width / 2);
+    geo.rotateY(Math.PI / 2); // +sx -> -Z (forward!), +sy -> +Y (up!), depth -> X (width)
+    const mesh = new THREE.Mesh(geo, mat);
+    if (opts.x) mesh.position.x = opts.x;
+    if (opts.y) mesh.position.y = opts.y;
+    if (opts.z) mesh.position.z = opts.z;
+    g.add(mesh);
+    return mesh;
+  }
+
   function buildWeaponModels() {
-    const texMetal  = makeBrushedMetalTex('#526075', '#dce8f8');
-    const texGun    = makeBrushedMetalTex('#2e3746', '#9ab0cc');
-    const texSteel  = makeBrushedMetalTex('#b4c2d4', '#ffffff');
+    const texMetal  = makeBrushedMetalTex('#5a677a', '#e8f1fb');
+    const texGun    = makeBrushedMetalTex('#2c333e', '#93a2b8');
+    const texDark   = makeBrushedMetalTex('#1c2028', '#5c6678');
+    const texSteel  = makeBrushedMetalTex('#bcc7d4', '#ffffff');
     const texCarbon = makeCarbonTex();
     const texGrip   = makeGripTex();
 
-    // Realistic PBR materials with procedural surface grain (never flat boxes!)
-    const TI  = new THREE.MeshStandardMaterial({ map: texMetal,  bumpMap: texMetal,  bumpScale: 0.004, metalness: 0.88, roughness: 0.24 });
-    const GM  = new THREE.MeshStandardMaterial({ map: texGun,    bumpMap: texGun,    bumpScale: 0.005, metalness: 0.82, roughness: 0.30 });
-    const DP  = new THREE.MeshStandardMaterial({ map: texGrip,   bumpMap: texGrip,   bumpScale: 0.006, metalness: 0.22, roughness: 0.56 });
-    const ST  = new THREE.MeshStandardMaterial({ map: texSteel,  bumpMap: texSteel,  bumpScale: 0.003, metalness: 0.96, roughness: 0.16 });
-    const BR  = new THREE.MeshStandardMaterial({ color: 0xc9964a, metalness: 0.88, roughness: 0.24 });
-    const CRB = new THREE.MeshStandardMaterial({ map: texCarbon, bumpMap: texCarbon, bumpScale: 0.006, metalness: 0.48, roughness: 0.36 });
-    const RUB = new THREE.MeshStandardMaterial({ map: texGrip,   bumpMap: texGrip,   bumpScale: 0.009, metalness: 0.06, roughness: 0.82 });
-    const BRS = new THREE.MeshStandardMaterial({ color: 0xdcb45c, metalness: 0.94, roughness: 0.20 }); // ejection chamber brass
-    function accent(color) { return new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 1.35, metalness: 0.2, roughness: 0.22 }); }
-    function lens(color)   { return new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 1.25, metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.78 }); }
-    function glass()       { return new THREE.MeshBasicMaterial({ color: 0x4fd8ff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }); }
+    // Realistic Light Wars AR-inspired PBR material palette
+    const TI  = new THREE.MeshStandardMaterial({ map: texMetal,  bumpMap: texMetal,  bumpScale: 0.004, metalness: 0.88, roughness: 0.24 }); // brushed steel/silver
+    const GM  = new THREE.MeshStandardMaterial({ map: texGun,    bumpMap: texGun,    bumpScale: 0.005, metalness: 0.78, roughness: 0.30 }); // anodized gunmetal
+    const DP  = new THREE.MeshStandardMaterial({ map: texDark,   bumpMap: texDark,   bumpScale: 0.004, metalness: 0.38, roughness: 0.48 }); // matte black receiver
+    const ST  = new THREE.MeshStandardMaterial({ map: texSteel,  bumpMap: texSteel,  bumpScale: 0.003, metalness: 0.96, roughness: 0.16 }); // polished chrome/steel
+    const COP = new THREE.MeshStandardMaterial({ color: 0xd99b52, metalness: 0.90, roughness: 0.22 }); // copper/gold barrel (VIPER signature!)
+    const TAN = new THREE.MeshStandardMaterial({ color: 0xc2a178, metalness: 0.18, roughness: 0.56 }); // warm sand-tan tactical polymer (ECHO/VEGA!)
+    const WHT = new THREE.MeshStandardMaterial({ color: 0xdce2ea, metalness: 0.14, roughness: 0.50 }); // pearl tactical grip (NOVA/HALCYON!)
+    const CRB = new THREE.MeshStandardMaterial({ map: texCarbon, bumpMap: texCarbon, bumpScale: 0.006, metalness: 0.46, roughness: 0.38 });
+    const RUB = new THREE.MeshStandardMaterial({ map: texGrip,   bumpMap: texGrip,   bumpScale: 0.010, metalness: 0.06, roughness: 0.82 });
+    const BRS = new THREE.MeshStandardMaterial({ color: 0xe3b854, metalness: 0.95, roughness: 0.20 });
 
-    // Reusable tactical rail helper (Picatinny notches)
+    function accent(color) { return new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 1.35, metalness: 0.2, roughness: 0.22 }); }
+    function lens(color)   { return new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 1.25, metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.82 }); }
+    function glass()       { return new THREE.MeshBasicMaterial({ color: 0x5be4ff, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false }); }
+
     function addPicatinny(g, w, y, zStart, count, spacing, mat) {
-      for (let i = 0; i < count; i++) bx(g, w, 0.012, spacing * 0.52, mat, 0, y, zStart - i * spacing);
+      for (let i = 0; i < count; i++) bx(g, w, 0.010, spacing * 0.52, mat, 0, y, zStart - i * spacing);
     }
-    // Reusable Holographic Reflex Sight
-    function addHoloSight(g, y, z, acMat, frameMat) {
-      bx(g, 0.056, 0.016, 0.095, frameMat, 0, y, z);
-      bx(g, 0.009, 0.056, 0.045, frameMat, -0.025, y + 0.032, z - 0.005);
-      bx(g, 0.009, 0.056, 0.045, frameMat,  0.025, y + 0.032, z - 0.005);
-      bx(g, 0.060, 0.010, 0.045, TI, 0, y + 0.060, z - 0.005);
-      bx(g, 0.044, 0.046, 0.003, glass(), 0, y + 0.032, z - 0.008);
-      bx(g, 0.007, 0.007, 0.006, acMat, 0, y + 0.032, z - 0.007); // crisp glowing dot
-      bx(g, 0.022, 0.003, 0.005, acMat, 0, y + 0.032, z - 0.007);
-      bx(g, 0.003, 0.022, 0.005, acMat, 0, y + 0.032, z - 0.007);
+    function addBoxHolo(g, y, z, acMat, frameMat, scale) {
+      const k = scale || 1;
+      bx(g, 0.056 * k, 0.018 * k, 0.10 * k, DP, 0, y, z);
+      bx(g, 0.060 * k, 0.054 * k, 0.072 * k, frameMat || GM, 0, y + 0.032 * k, z);
+      // Hollow glass aperture frame
+      bx(g, 0.044 * k, 0.040 * k, 0.076 * k, glass(), 0, y + 0.032 * k, z);
+      bx(g, 0.007 * k, 0.007 * k, 0.006 * k, acMat, 0, y + 0.032 * k, z);
     }
-    // Reusable side Tactical Laser Pointer + subtle glowing beam
-    function addLaserModule(g, x, y, z, acMat, colorHex) {
-      bx(g, 0.026, 0.032, 0.095, GM, x, y, z);
-      cyl(g, 0.010, 0.010, 0.018, acMat, x, y, z - 0.052, 'z', 10);
-      const beamMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false });
-      cyl(g, 0.0022, 0.0012, 3.8, beamMat, x, y, z - 1.96, 'z', 6);
-    }
-    // Reusable Ammo LED strip on rear of weapon facing player
-    function addAmmoLed(g, x, y, z, acMat) {
-      bx(g, 0.054, 0.024, 0.010, DP, x, y, z);
-      for (let i = 0; i < 4; i++) bx(g, 0.009, 0.012, 0.006, acMat, x - 0.016 + i * 0.011, y, z + 0.006);
+    function addIronSights(g, y, zRear, zFront, acMat) {
+      bx(g, 0.044, 0.022, 0.022, DP, 0, y, zRear);
+      bx(g, 0.008, 0.012, 0.008, acMat, -0.013, y + 0.004, zRear + 0.009);
+      bx(g, 0.008, 0.012, 0.008, acMat,  0.013, y + 0.004, zRear + 0.009);
+      bx(g, 0.014, 0.022, 0.020, DP, 0, y, zFront);
+      bx(g, 0.007, 0.008, 0.006, acMat, 0, y + 0.006, zFront + 0.008);
     }
 
     const models = {};
 
-    // ---------- 1. Pulse Pistol (Tactical Sci-Fi Sidearm — completely redesigned!)
+    // ================================================================
+    // 1. PISTOL — "VIPER" Tactical 2011 Race Pistol (Copper Barrel + Lightening Cuts + Skeleton Hammer!)
+    // ================================================================
     {
       const g = new THREE.Group();
-      const ac = accent('#ffb347');
-      // Sculpted slide with chamfered upper rail & side serrations
-      bx(g, 0.064, 0.062, 0.32, TI, 0, 0.062, -0.10);
-      bx(g, 0.048, 0.018, 0.30, ST, 0, 0.098, -0.10);
-      bx(g, 0.072, 0.014, 0.25, GM, 0, 0.042, -0.11); // slide bevel step
-      // Rear & front grip serrations
-      for (let i = 0; i < 4; i++) {
-        bx(g, 0.068, 0.032, 0.008, DP, 0, 0.068, 0.02 - i * 0.018);
-        bx(g, 0.068, 0.026, 0.008, DP, 0, 0.068, -0.19 - i * 0.018);
-      }
-      // Fluted chrome barrel + suppressor/compensator muzzle brake
-      cyl(g, 0.016, 0.016, 0.22, ST, 0, 0.062, -0.25, 'z', 14);
-      bx(g, 0.050, 0.054, 0.078, GM, 0, 0.058, -0.30);
-      bx(g, 0.056, 0.010, 0.060, BR, 0, 0.036, -0.30);
-      cyl(g, 0.011, 0.011, 0.020, DP, 0, 0.062, -0.342, 'z', 10);
-      // Ergonomic lower frame, trigger guard & grip panels
-      bx(g, 0.058, 0.042, 0.29, DP, 0, 0.018, -0.09);
-      bx(g, 0.062, 0.022, 0.14, BR, 0, -0.006, -0.18); // under-barrel tactical rail
-      addPicatinny(g, 0.054, -0.018, -0.14, 4, 0.030, GM);
-      bx(g, 0.056, 0.18, 0.088, RUB, 0, -0.095, 0.025, -0.24);
-      bx(g, 0.060, 0.11, 0.052, CRB, 0, -0.090, 0.022, -0.24); // textured side grip insert
-      bx(g, 0.052, 0.028, 0.068, ST, 0, -0.182, 0.048, -0.24); // weighted mag base
-      // Trigger guard & trigger
-      bx(g, 0.018, 0.044, 0.014, GM, 0, -0.032, -0.095);
-      bx(g, 0.018, 0.012, 0.072, GM, 0, -0.052, -0.060);
-      bx(g, 0.010, 0.032, 0.012, ac, 0, -0.024, -0.055, -0.25);
-      // Glowing plasma power strips (both sides) + front & rear LEDs
-      bx(g, 0.070, 0.012, 0.20, ac, 0, 0.062, -0.15);
-      bx(g, 0.070, 0.009, 0.09, ac, 0, 0.018, -0.19);
-      addAmmoLed(g, 0, 0.070, 0.062, ac);
-      // Compact Reflex Holo Sight + Side Laser Pointer
-      addHoloSight(g, 0.105, -0.03, ac, GM);
-      addLaserModule(g, 0.042, 0.005, -0.19, ac, 0xffb347);
-      // Under-rail compact flashlight
-      cyl(g, 0.016, 0.018, 0.088, GM, 0, -0.036, -0.19, 'z', 12);
-      cyl(g, 0.013, 0.013, 0.008, lens('#fff4d0'), 0, -0.036, -0.236, 'z', 12);
-      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.062, -0.37); g.add(muzzle);
-      // Exposed brass chamber inside ejection port
-      bx(g, 0.008, 0.022, 0.056, BRS, 0.032, 0.072, -0.09);
-      models.pistol = { group: g, muzzle: muzzle, ads: new THREE.Vector3(0, -0.140, -0.36), eject: new THREE.Vector3(0.055, 0.08, -0.09) };
-    }
-
-    // ---------- 2. Vector Rifle (Pro Tactical Assault Blaster)
-    {
-      const g = new THREE.Group();
+      const slideGrp = new THREE.Group();
+      g.add(slideGrp);
       const ac = accent('#4fd8ff');
-      // Upper/lower sculpted receivers
-      bx(g, 0.084, 0.092, 0.44, TI, 0, 0.034, -0.12);
-      bx(g, 0.092, 0.056, 0.36, GM, 0, 0.008, -0.12);
-      bx(g, 0.074, 0.032, 0.40, CRB, 0, 0.092, -0.16);
-      addPicatinny(g, 0.056, 0.112, 0.02, 12, 0.046, ST);
-      // Vented futuristic handguard & fluted steel barrel
-      bx(g, 0.078, 0.082, 0.38, CRB, 0, 0.036, -0.49);
-      bx(g, 0.086, 0.018, 0.34, BR, 0, 0.062, -0.49);
-      for (let i = 0; i < 6; i++) bx(g, 0.088, 0.024, 0.018, DP, 0, 0.032, -0.35 - i * 0.054);
-      cyl(g, 0.020, 0.020, 0.48, ST, 0, 0.042, -0.58, 'z', 14);
-      cyl(g, 0.034, 0.028, 0.12, GM, 0, 0.042, -0.82, 'z', 14);
-      bx(g, 0.046, 0.046, 0.022, ST, 0, 0.042, -0.86);
-      // Glowing plasma core rails + side cooling strips
-      bx(g, 0.094, 0.016, 0.42, ac, 0, 0.026, -0.26);
-      bx(g, 0.086, 0.012, 0.30, ac, 0, -0.006, -0.48);
-      // Grip, magwell, tactical angled magazine & foregrip
-      bx(g, 0.062, 0.155, 0.092, RUB, 0, -0.105, -0.01, 0.20);
-      bx(g, 0.054, 0.21, 0.086, GM, 0, -0.155, -0.18, -0.14);
-      bx(g, 0.060, 0.026, 0.092, ac, 0, -0.240, -0.20, -0.14);
-      bx(g, 0.052, 0.095, 0.064, RUB, 0, -0.055, -0.44, -0.18);
-      // Adjustable tactical stock
-      cyl(g, 0.022, 0.022, 0.22, ST, 0, 0.032, 0.19, 'z', 10);
-      bx(g, 0.072, 0.125, 0.17, GM, 0, 0.015, 0.28);
-      bx(g, 0.068, 0.155, 0.042, RUB, 0, 0.005, 0.375);
-      addAmmoLed(g, 0, 0.048, 0.102, ac);
-      addHoloSight(g, 0.118, -0.10, ac, GM);
-      addLaserModule(g, 0.052, 0.032, -0.50, ac, 0x4fd8ff);
-      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.042, -0.89); g.add(muzzle);
-      models.rifle = { group: g, muzzle: muzzle, ads: new THREE.Vector3(0, -0.150, -0.34) };
+
+      // Contoured lower polymer grip + flared competition magwell + beaver-tail + trigger guard hole
+      extrudeProfile(g, [
+        [-0.085, -0.205], [-0.010, -0.215], [0.025, -0.175], // angled flared magwell base
+        [0.018, -0.055],  [0.058, -0.055],  [0.105, -0.055], // under trigger guard
+        [0.118, -0.010],  [0.245, -0.008],  [0.252,  0.032], // rail & dust cover
+        [-0.055,  0.032], [-0.095,  0.048], [-0.102,  0.022], // beaver-tail tang
+        [-0.068, -0.005], [-0.108, -0.185]                   // backstrap grip contour
+      ], 0.046, DP, {
+        bevel: 0.005,
+        holes: [[[0.025, -0.042], [0.095, -0.042], [0.105, 0.008], [0.025, 0.008]]] // true open trigger guard!
+      });
+
+      // Textured grip side panels + flared silver magwell collar
+      extrudeProfile(g, [
+        [-0.072, -0.172], [-0.006, -0.180], [0.008, -0.042], [-0.052, -0.032]
+      ], 0.052, RUB, { bevel: 0.003 });
+      extrudeProfile(g, [
+        [-0.092, -0.214], [-0.004, -0.224], [0.018, -0.196], [-0.076, -0.188]
+      ], 0.056, TI, { bevel: 0.004 });
+      // Extended metallic magazine baseplate
+      extrudeProfile(g, [
+        [-0.088, -0.228], [-0.008, -0.238], [0.008, -0.218], [-0.076, -0.208]
+      ], 0.048, GM, { bevel: 0.003 });
+
+      // Under-barrel Picatinny notches
+      addPicatinny(g, 0.042, -0.012, -0.14, 4, 0.026, GM);
+
+      // Skeletonized silver match trigger + slide stop pin + copper mag release
+      bx(g, 0.012, 0.040, 0.014, ST, 0, -0.018, -0.055, -0.20);
+      cyl(g, 0.010, 0.010, 0.058, ST, 0, 0.018, -0.028, 'x', 10);
+      cyl(g, 0.008, 0.008, 0.060, COP, 0, -0.036, -0.012, 'x', 8);
+
+      // Signature VIPER skeletonized copper hammer spur at rear
+      extrudeProfile(g, [
+        [-0.095, 0.052], [-0.065, 0.056], [-0.062, 0.094], [-0.092, 0.088]
+      ], 0.014, COP, {
+        bevel: 0.002,
+        holes: [[[-0.086, 0.062], [-0.071, 0.064], [-0.071, 0.080], [-0.086, 0.078]]]
+      });
+
+      // Gleaming copper/gold fluted match barrel inside slide (fixed to frame!)
+      cyl(g, 0.017, 0.017, 0.28, COP, 0, 0.068, -0.14, 'z', 16);
+      bx(g, 0.038, 0.030, 0.078, COP, 0, 0.072, -0.078); // exposed chamber block!
+
+      // Sculpted two-tone beveled SLIDE (moves backward on firing!)
+      extrudeProfile(slideGrp, [
+        [-0.065, 0.034], [0.258, 0.034], [0.288, 0.042], // beveled nose
+        [0.296, 0.090],  [0.260, 0.106], [-0.058, 0.106], [-0.068, 0.088]
+      ], 0.054, DP, { bevel: 0.005 });
+      // Brushed steel upper accent plates on slide sides
+      extrudeProfile(slideGrp, [
+        [0.085, 0.050], [0.245, 0.050], [0.260, 0.094], [0.095, 0.094]
+      ], 0.058, TI, { bevel: 0.003 });
+      // Diagonal front & rear slide serrations
+      for (let i = 0; i < 5; i++) {
+        bx(slideGrp, 0.062, 0.046, 0.009, DP, 0, 0.072, 0.042 - i * 0.016, 0.24);
+        bx(slideGrp, 0.062, 0.040, 0.009, DP, 0, 0.072, -0.175 - i * 0.016, 0.24);
+      }
+      // Ported lightening cuts showing copper barrel underneath!
+      for (let i = 0; i < 2; i++) {
+        bx(slideGrp, 0.061, 0.022, 0.026, COP, 0, 0.072, -0.128 - i * 0.034, 0.24);
+      }
+      // Angled front compensator nose
+      extrudeProfile(slideGrp, [
+        [0.258, 0.028], [0.304, 0.028], [0.312, 0.092], [0.266, 0.098]
+      ], 0.050, TI, { bevel: 0.003 });
+      cyl(slideGrp, 0.013, 0.013, 0.022, DP, 0, 0.068, -0.308, 'z', 12);
+      // Match fiber-optic iron sights
+      addIronSights(slideGrp, 0.114, 0.044, -0.278, ac);
+
+      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.068, -0.34); g.add(muzzle);
+      models.pistol = {
+        group: g, slide: slideGrp, slideRestZ: 0, muzzle: muzzle,
+        ads: new THREE.Vector3(0, -0.145, -0.35),
+        meta: { codeName: 'VIPER', rarity: 'UNCOMMON', rarityColor: '#22c55e', aimSec: '0.15 S' }
+      };
     }
 
-    // ---------- 3. Arc SMG (Compact Neon PDW)
+    // ================================================================
+    // 2. RIFLE — "RATTLER" Tactical M4 / AR-15 Carbine (M-LOK + Curved Mag + Crane Stock!)
+    // ================================================================
     {
       const g = new THREE.Group();
+      const boltGrp = new THREE.Group();
+      g.add(boltGrp);
+      const ac = accent('#4fd8ff');
+
+      // Sculpted AR-15 upper + lower receiver profile
+      extrudeProfile(g, [
+        [-0.14, -0.02], [0.16, -0.02], [0.16, 0.095],
+        [-0.14, 0.095], [-0.17, 0.065], [-0.17, 0.01]
+      ], 0.066, DP, { bevel: 0.005 });
+      // Brushed gunmetal upper rail bridge
+      addPicatinny(g, 0.048, 0.102, 0.10, 14, 0.044, TI);
+      // Pistol grip with stippled rubber
+      extrudeProfile(g, [
+        [-0.125, -0.18], [-0.055, -0.19], [-0.010, -0.018], [-0.078, -0.018]
+      ], 0.048, RUB, { bevel: 0.004 });
+      // Open trigger guard + copper match trigger
+      extrudeProfile(g, [
+        [-0.012, -0.062], [0.078, -0.062], [0.088, -0.018], [-0.012, -0.018]
+      ], 0.022, GM, { bevel: 0.002, holes: [[[0.002, -0.050], [0.066, -0.050], [0.072, -0.022], [0.002, -0.022]]] });
+      bx(g, 0.010, 0.032, 0.010, COP, 0, -0.035, -0.025, -0.22);
+
+      // Curved tactical 30-rd magazine with copper witness band
+      extrudeProfile(g, [
+        [0.062, -0.015], [0.155, -0.015], [0.175, -0.12], [0.215, -0.235],
+        [0.130, -0.252], [0.092, -0.135]
+      ], 0.044, DP, { bevel: 0.004 });
+      bx(g, 0.048, 0.022, 0.078, COP, 0, -0.195, -0.165, -0.28);
+
+      // Free-float slotted M-LOK handguard + fluted barrel + slotted flash hider
+      extrudeProfile(g, [
+        [0.155, 0.002], [0.56, 0.002], [0.585, 0.020],
+        [0.585, 0.078], [0.56, 0.092], [0.155, 0.092]
+      ], 0.062, CRB, { bevel: 0.004 });
+      for (let i = 0; i < 6; i++) {
+        bx(g, 0.068, 0.020, 0.038, DP, 0, 0.048, -0.22 - i * 0.058);
+      }
+      cyl(g, 0.018, 0.018, 0.36, ST, 0, 0.052, -0.60, 'z', 14);
+      cyl(g, 0.028, 0.024, 0.095, GM, 0, 0.052, -0.78, 'z', 14);
+      // Exposed copper bolt carrier inside ejection port (moves on firing!)
+      bx(boltGrp, 0.010, 0.028, 0.09, COP, 0.035, 0.056, -0.04);
+      // Adjustable tactical crane stock & buffer tube
+      cyl(g, 0.022, 0.022, 0.24, TI, 0, 0.052, 0.22, 'z', 12);
+      extrudeProfile(g, [
+        [-0.42, -0.045], [-0.36, -0.045], [-0.21, 0.022], [-0.21, 0.088], [-0.42, 0.088]
+      ], 0.056, DP, {
+        bevel: 0.004,
+        holes: [[[-0.38, 0.005], [-0.25, 0.032], [-0.25, 0.064], [-0.38, 0.064]]]
+      });
+      bx(g, 0.056, 0.14, 0.028, RUB, 0, 0.022, 0.432);
+      // Compact vertical foregrip + mounted holographic sight
+      bx(g, 0.040, 0.095, 0.048, TAN, 0, -0.048, -0.44, -0.10);
+      addBoxHolo(g, 0.114, -0.08, ac, TI, 0.95);
+      // Subtle side cyan tactical LED strip
+      bx(g, 0.070, 0.009, 0.26, ac, 0, 0.024, -0.34);
+
+      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.052, -0.84); g.add(muzzle);
+      models.rifle = {
+        group: g, slide: boltGrp, slideRestZ: 0, muzzle: muzzle,
+        ads: new THREE.Vector3(0, -0.152, -0.34),
+        meta: { codeName: 'RATTLER', rarity: 'RARE', rarityColor: '#00d4ff', aimSec: '0.20 S' }
+      };
+    }
+
+    // ================================================================
+    // 3. SMG — "ECHO" Compact Tactical SMG (Wire Folding Stock + Tan Handguard & Mag — matches Screenshot 1!)
+    // ================================================================
+    {
+      const g = new THREE.Group();
+      const boltGrp = new THREE.Group();
+      g.add(boltGrp);
       const ac = accent('#7dff9b');
-      bx(g, 0.082, 0.102, 0.34, TI, 0, 0.038, -0.10);
-      bx(g, 0.088, 0.042, 0.28, CRB, 0, 0.012, -0.10);
-      addPicatinny(g, 0.052, 0.098, 0.02, 8, 0.038, ST);
-      cyl(g, 0.028, 0.028, 0.26, ST, 0, 0.042, -0.36, 'z', 14);
-      cyl(g, 0.040, 0.040, 0.18, GM, 0, 0.042, -0.52, 'z', 14); // integrated suppressor
-      cyl(g, 0.042, 0.042, 0.016, ac, 0, 0.042, -0.59, 'z', 14);
-      bx(g, 0.054, 0.27, 0.074, GM, 0, -0.145, -0.05, 0.08);
-      bx(g, 0.058, 0.032, 0.080, ac, 0, -0.265, -0.06, 0.08);
-      bx(g, 0.060, 0.14, 0.082, RUB, 0, -0.09, 0.08, 0.26);
-      cyl(g, 0.012, 0.012, 0.22, ST,  0.038, 0.035, 0.16, 'z', 8);
-      cyl(g, 0.012, 0.012, 0.22, ST, -0.038, 0.035, 0.16, 'z', 8);
-      bx(g, 0.098, 0.095, 0.036, RUB, 0, 0.025, 0.27);
-      bx(g, 0.092, 0.016, 0.26, ac, 0, 0.018, -0.18);
-      addAmmoLed(g, 0, 0.052, 0.074, ac);
-      addHoloSight(g, 0.104, -0.09, ac, GM);
-      addLaserModule(g, 0.048, 0.028, -0.34, ac, 0x7dff9b);
-      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.042, -0.63); g.add(muzzle);
-      models.smg = { group: g, muzzle: muzzle, ads: new THREE.Vector3(0, -0.140, -0.35) };
+
+      // Stamped compact receiver
+      extrudeProfile(g, [
+        [-0.12, -0.015], [0.16, -0.015], [0.18, 0.082],
+        [-0.10, 0.096], [-0.14, 0.062]
+      ], 0.058, DP, { bevel: 0.005 });
+      // Signature warm sand-tan wood/polymer handguard (ECHO!)
+      extrudeProfile(g, [
+        [0.16, 0.004], [0.36, 0.008], [0.37, 0.072], [0.16, 0.080]
+      ], 0.064, TAN, { bevel: 0.005 });
+      // Barrel + ported compensator + front sight post
+      cyl(g, 0.017, 0.017, 0.28, ST, 0, 0.052, -0.38, 'z', 14);
+      cyl(g, 0.028, 0.022, 0.11, DP, 0, 0.052, -0.54, 'z', 14);
+      addIronSights(g, 0.102, 0.08, -0.44, ac);
+      // Pistol grip
+      extrudeProfile(g, [
+        [-0.115, -0.165], [-0.045, -0.175], [-0.005, -0.012], [-0.072, -0.012]
+      ], 0.046, RUB, { bevel: 0.004 });
+      // Signature angled TAN stick magazine
+      extrudeProfile(g, [
+        [0.08, -0.01], [0.15, -0.01], [0.185, -0.24], [0.115, -0.255]
+      ], 0.042, TAN, { bevel: 0.003 });
+      // Signature skeletonized folding wire stock!
+      extrudeProfile(g, [
+        [-0.44, -0.045], [-0.12, 0.032], [-0.12, 0.074], [-0.44, 0.056]
+      ], 0.022, TI, {
+        bevel: 0.002,
+        holes: [[[-0.41, -0.015], [-0.16, 0.042], [-0.16, 0.058], [-0.41, 0.038]]]
+      });
+      bx(g, 0.042, 0.12, 0.024, RUB, 0, 0.005, 0.442);
+      // Charging handle bolt (moves on firing!)
+      bx(boltGrp, 0.036, 0.016, 0.024, ST, 0.042, 0.068, -0.14);
+
+      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.052, -0.61); g.add(muzzle);
+      models.smg = {
+        group: g, slide: boltGrp, slideRestZ: 0, muzzle: muzzle,
+        ads: new THREE.Vector3(0, -0.140, -0.35),
+        meta: { codeName: 'ECHO', rarity: 'UNCOMMON', rarityColor: '#22c55e', aimSec: '0.16 S' }
+      };
     }
 
-    // ---------- 4. Scatter Shotgun (Heavy Dual-Barrel Plasma Breacher)
+    // ================================================================
+    // 4. SHOTGUN — "VEGA" Tactical Bullpup Breacher (Matches Screenshot 1!)
+    // ================================================================
     {
       const g = new THREE.Group();
+      const pumpGrp = new THREE.Group();
+      g.add(pumpGrp);
       const ac = accent('#ff8a4c');
-      cyl(g, 0.028, 0.028, 0.72, ST, -0.026, 0.058, -0.40, 'z', 14);
-      cyl(g, 0.028, 0.028, 0.72, ST,  0.026, 0.058, -0.40, 'z', 14);
-      cyl(g, 0.022, 0.022, 0.54, GM, 0, 0.008, -0.35, 'z', 12);
-      bx(g, 0.092, 0.088, 0.068, GM, 0, 0.050, -0.74);
-      bx(g, 0.104, 0.118, 0.30, TI, 0, 0.032, -0.05);
-      bx(g, 0.098, 0.078, 0.22, CRB, 0, -0.008, -0.36);
-      for (let i = 0; i < 5; i++) bx(g, 0.106, 0.018, 0.016, BR, 0, -0.008, -0.28 - i * 0.042);
-      bx(g, 0.082, 0.14, 0.095, RUB, 0, -0.098, 0.02, -0.28);
-      bx(g, 0.086, 0.11, 0.26, GM, 0, 0.002, 0.23, 0.12);
-      bx(g, 0.082, 0.13, 0.042, RUB, 0, -0.01, 0.365);
-      bx(g, 0.112, 0.020, 0.28, ac, 0, 0.032, -0.26);
-      addAmmoLed(g, 0, 0.055, 0.102, ac);
-      addHoloSight(g, 0.098, -0.08, ac, GM);
-      addLaserModule(g, 0.058, 0.015, -0.45, ac, 0xff8a4c);
-      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.058, -0.80); g.add(muzzle);
-      models.shotgun = { group: g, muzzle: muzzle, ads: new THREE.Vector3(0, -0.145, -0.34) };
+
+      // Heavy sleek extended bullpup chassis
+      extrudeProfile(g, [
+        [-0.36, -0.035], [0.46, -0.035], [0.54, 0.010],
+        [0.54, 0.095], [-0.32, 0.098], [-0.38, 0.072]
+      ], 0.082, DP, { bevel: 0.006 });
+      // Upper full-length Picatinny rail + heavy chrome barrel shroud
+      addPicatinny(g, 0.056, 0.106, 0.24, 15, 0.048, GM);
+      cyl(g, 0.024, 0.024, 0.34, ST, 0, 0.058, -0.58, 'z', 14);
+      cyl(g, 0.020, 0.020, 0.28, GM, 0, 0.004, -0.55, 'z', 12);
+      // Rubber recoil pad
+      bx(g, 0.082, 0.145, 0.032, RUB, 0, 0.032, 0.382);
+      // Compact grip
+      extrudeProfile(g, [
+        [-0.08, -0.175], [-0.012, -0.180], [0.025, -0.030], [-0.042, -0.030]
+      ], 0.052, RUB, { bevel: 0.004 });
+      // Signature ribbed tan vertical foregrip / pump handle (slides on fire!)
+      bx(pumpGrp, 0.088, 0.058, 0.18, GM, 0, -0.022, -0.34);
+      bx(pumpGrp, 0.048, 0.115, 0.058, TAN, 0, -0.095, -0.35, -0.08);
+      for (let i = 0; i < 4; i++) bx(pumpGrp, 0.052, 0.008, 0.062, DP, 0, -0.065 - i * 0.022, -0.35, -0.08);
+      // Box Holographic Sight on top rail
+      addBoxHolo(g, 0.118, -0.04, ac, TI, 1.15);
+      // Subtle cyan rail strip
+      bx(g, 0.088, 0.010, 0.36, ac, 0, 0.042, -0.26);
+
+      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.058, -0.76); g.add(muzzle);
+      models.shotgun = {
+        group: g, slide: pumpGrp, slideRestZ: 0, muzzle: muzzle,
+        ads: new THREE.Vector3(0, -0.150, -0.34),
+        meta: { codeName: 'VEGA', rarity: 'RARE', rarityColor: '#00d4ff', aimSec: '0.24 S' }
+      };
     }
 
-    // ---------- 5. Longshot Sniper (Precision Railgun)
+    // ================================================================
+    // 5. SNIPER — "NOVA" Precision Tactical Marksman Railgun
+    // ================================================================
     {
       const g = new THREE.Group();
+      const boltGrp = new THREE.Group();
+      g.add(boltGrp);
       const ac = accent('#b79bff');
       const ln = lens('#d9c8ff');
-      bx(g, 0.078, 0.098, 0.44, TI, 0, 0.028, -0.10);
-      bx(g, 0.070, 0.068, 0.44, CRB, 0, 0.028, -0.48);
-      bx(g, 0.068, 0.086, 0.34, GM, 0, 0.022, 0.24);
-      bx(g, 0.060, 0.15, 0.095, RUB, 0, -0.098, 0.10, 0.20);
-      bx(g, 0.052, 0.16, 0.09, GM, 0, -0.10, -0.10, -0.15);
-      // Twin electromagnetic rail barrels
-      bx(g, 0.016, 0.024, 0.78, ST, -0.022, 0.042, -0.78);
-      bx(g, 0.016, 0.024, 0.78, ST,  0.022, 0.042, -0.78);
-      bx(g, 0.012, 0.012, 0.74, ac,  0, 0.042, -0.76);
-      bx(g, 0.056, 0.058, 0.09, GM, 0, 0.042, -1.16);
-      // High-power optic scope
-      cyl(g, 0.048, 0.048, 0.36, GM, 0, 0.145, -0.06, 'z', 18);
-      cyl(g, 0.060, 0.046, 0.09, TI, 0, 0.145, -0.26, 'z', 18);
-      cyl(g, 0.044, 0.056, 0.08, TI, 0, 0.145, 0.13, 'z', 18);
-      cyl(g, 0.048, 0.048, 0.010, ln, 0, 0.145, -0.308, 'z', 18);
-      cyl(g, 0.038, 0.038, 0.010, ln, 0, 0.145, 0.172, 'z', 18);
-      bx(g, 0.028, 0.055, 0.045, ST, 0, 0.096, -0.16);
-      bx(g, 0.028, 0.055, 0.045, ST, 0, 0.096, 0.04);
-      addAmmoLed(g, 0, 0.042, 0.122, ac);
-      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.042, -1.24); g.add(muzzle);
-      models.sniper = { group: g, muzzle: muzzle, ads: new THREE.Vector3(0, -0.145, -0.30) };
+
+      // Sculpted marksman chassis + raised cheek rest
+      extrudeProfile(g, [
+        [-0.38, -0.03], [0.40, -0.03], [0.42, 0.068],
+        [-0.18, 0.072], [-0.22, 0.105], [-0.36, 0.105], [-0.40, 0.068]
+      ], 0.068, TI, { bevel: 0.005 });
+      // Fluted chrome long barrel + heavy slotted muzzle brake
+      cyl(g, 0.018, 0.018, 0.78, ST, 0, 0.044, -0.72, 'z', 14);
+      bx(g, 0.048, 0.048, 0.11, DP, 0, 0.044, -1.12);
+      bx(g, 0.054, 0.016, 0.018, COP, 0, 0.044, -1.09);
+      bx(g, 0.054, 0.016, 0.018, COP, 0, 0.044, -1.14);
+      // Grip & vertical box magazine
+      extrudeProfile(g, [
+        [-0.14, -0.18], [-0.07, -0.19], [-0.03, -0.025], [-0.095, -0.025]
+      ], 0.050, WHT, { bevel: 0.004 });
+      bx(g, 0.050, 0.14, 0.095, DP, 0, -0.095, -0.12);
+      // Precision LatheGeometry scope with turrets & coated lenses
+      const pts = [
+        new THREE.Vector2(0.032, -0.18), new THREE.Vector2(0.032, -0.08),
+        new THREE.Vector2(0.026, -0.05), new THREE.Vector2(0.026,  0.07),
+        new THREE.Vector2(0.044,  0.14), new THREE.Vector2(0.046,  0.22)
+      ];
+      const scopeGeo = new THREE.LatheGeometry(pts, 20);
+      scopeGeo.rotateX(-Math.PI / 2);
+      const scopeMesh = new THREE.Mesh(scopeGeo, DP);
+      scopeMesh.position.set(0, 0.145, -0.06);
+      g.add(scopeMesh);
+      cyl(g, 0.042, 0.042, 0.012, ln, 0, 0.145, -0.282, 'z', 18);
+      cyl(g, 0.029, 0.029, 0.012, ln, 0, 0.145,  0.122, 'z', 18);
+      cyl(g, 0.016, 0.016, 0.040, COP, 0, 0.180, -0.05, 'y', 12); // elevation turret
+      bx(g, 0.030, 0.056, 0.040, GM, 0, 0.098, -0.16);
+      bx(g, 0.030, 0.056, 0.040, GM, 0, 0.098,  0.04);
+      // Bolt knob (moves on firing!)
+      cyl(boltGrp, 0.010, 0.010, 0.065, ST, 0.052, 0.060, -0.02, 'x', 10);
+      // Bipod legs
+      bx(g, 0.014, 0.15, 0.014, GM, -0.045, -0.085, -0.60, 0, 0, 0.24);
+      bx(g, 0.014, 0.15, 0.014, GM,  0.045, -0.085, -0.60, 0, 0, -0.24);
+
+      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.044, -1.20); g.add(muzzle);
+      models.sniper = {
+        group: g, slide: boltGrp, slideRestZ: 0, muzzle: muzzle,
+        ads: new THREE.Vector3(0, -0.145, -0.30),
+        meta: { codeName: 'NOVA', rarity: 'EPIC', rarityColor: '#a855f7', aimSec: '0.32 S' }
+      };
     }
 
-    // ---------- 6. Siege Launcher (Heavy Plasma Cannon)
+    // ================================================================
+    // 6. LAUNCHER — "HALCYON" Heavy Tactical Plasma Cannon
+    // ================================================================
     {
       const g = new THREE.Group();
       const ac = accent('#ff4d5e');
-      cyl(g, 0.082, 0.082, 0.64, TI, 0, 0.062, -0.24, 'z', 20);
-      cyl(g, 0.098, 0.098, 0.075, GM, 0, 0.062, -0.56, 'z', 20);
-      cyl(g, 0.098, 0.098, 0.075, GM, 0, 0.062, 0.08, 'z', 20);
-      cyl(g, 0.068, 0.068, 0.055, BR, 0, 0.062, -0.60, 'z', 18);
-      cyl(g, 0.0, 0.048, 0.14, ac, 0, 0.062, -0.69, 'z', 14);
-      bx(g, 0.105, 0.12, 0.28, CRB, 0, -0.052, -0.12);
-      bx(g, 0.068, 0.16, 0.092, RUB, 0, -0.14, 0.05, -0.26);
-      bx(g, 0.085, 0.10, 0.14, GM, 0, -0.06, 0.20);
-      bx(g, 0.115, 0.022, 0.42, ac, 0, -0.032, -0.22);
-      addHoloSight(g, 0.150, -0.18, ac, GM);
-      addAmmoLed(g, 0, 0.062, 0.125, ac);
-      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.062, -0.78); g.add(muzzle);
-      models.launcher = { group: g, muzzle: muzzle, ads: new THREE.Vector3(0, -0.165, -0.36) };
+
+      // Heavy machined launch tube with cooling collars
+      cyl(g, 0.082, 0.082, 0.68, TI, 0, 0.068, -0.24, 'z', 22);
+      cyl(g, 0.098, 0.098, 0.072, DP, 0, 0.068, -0.56, 'z', 22);
+      cyl(g, 0.098, 0.098, 0.072, DP, 0, 0.068,  0.08, 'z', 22);
+      cyl(g, 0.076, 0.076, 0.048, COP, 0, 0.068, -0.60, 'z', 20);
+      cyl(g, 0.002, 0.052, 0.15, ac, 0, 0.068, -0.69, 'z', 16); // visible plasma warhead tip
+      // Contoured armored lower cradle & pearl grip
+      extrudeProfile(g, [
+        [-0.22, -0.08], [0.36, -0.08], [0.40, 0.01], [-0.24, 0.01]
+      ], 0.11, CRB, { bevel: 0.006 });
+      extrudeProfile(g, [
+        [-0.10, -0.21], [-0.02, -0.22], [0.02, -0.06], [-0.06, -0.06]
+      ], 0.060, WHT, { bevel: 0.005 });
+      bx(g, 0.118, 0.018, 0.42, ac, 0, -0.028, -0.22);
+      addBoxHolo(g, 0.156, -0.18, ac, DP, 1.15);
+
+      const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.068, -0.78); g.add(muzzle);
+      models.launcher = {
+        group: g, muzzle: muzzle,
+        ads: new THREE.Vector3(0, -0.165, -0.36),
+        meta: { codeName: 'HALCYON', rarity: 'LEGENDARY', rarityColor: '#ffb347', aimSec: '0.35 S' }
+      };
     }
 
     return models;
+  }
+
+  /**
+   * Renders crisp transparent 3D gun thumbnails (PNG dataURLs) using the EXACT sculpted models
+   * so Armory cards and Lobby player cards look just like real Light Wars AR renders!
+   */
+  let _thumbCache = null;
+  function getWeaponThumbnails() {
+    if (_thumbCache) return _thumbCache;
+    _thumbCache = {};
+    try {
+      const w = 360, h = 200;
+      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+      r.setSize(w, h, false);
+      if ('outputColorSpace' in r) r.outputColorSpace = THREE.SRGBColorSpace;
+      if ('toneMapping' in r) { r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.18; }
+      const sc = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(32, w / h, 0.05, 10);
+      sc.add(new THREE.HemisphereLight(0xeef6ff, 0x2f3b52, 1.9));
+      const key = new THREE.DirectionalLight(0xfff2dc, 2.5); key.position.set(2.2, 2.4, 2.6); sc.add(key);
+      const fill = new THREE.DirectionalLight(0x88e2ff, 1.4); fill.position.set(-2.5, 0.8, 1.8); sc.add(fill);
+      const rim = new THREE.DirectionalLight(0x4fd8ff, 1.2); rim.position.set(0.5, 1.2, -2.5); sc.add(rim);
+
+      const built = buildWeaponModels();
+      const tanV = Math.tan((cam.fov * Math.PI / 180) * 0.5);
+      const tanH = tanV * cam.aspect;
+      Object.keys(built).forEach(function (id) {
+        const m = built[id];
+        const g = m.group;
+        g.rotation.set(0.06, -Math.PI * 0.42, 0.0); // heroic 3/4 side profile matching Screenshots 1 & 2!
+        g.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(g);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        g.position.sub(center);
+        sc.add(g);
+        const dH = (size.x * 0.5) / (tanH * 0.86);
+        const dV = (size.y * 0.5) / (tanV * 0.80);
+        const dist = Math.max(0.45, dH, dV) + size.z * 0.5;
+        cam.position.set(0, 0.02, dist);
+        cam.lookAt(0, 0, 0);
+        r.clear();
+        r.render(sc, cam);
+        _thumbCache[id] = r.domElement.toDataURL('image/png');
+        sc.remove(g);
+      });
+      r.dispose();
+      if (typeof r.forceContextLoss === 'function') { try { r.forceContextLoss(); } catch (err) {} }
+    } catch (e) {
+      console.warn('[KWArena] Thumbnail render fallback:', e);
+    }
+    return _thumbCache;
   }
 
   /** Compact weapon prop held by remote avatars and bots (third person). */
@@ -748,6 +989,7 @@
     starFlareTexture: makeStarFlareTex,
     buildWorld: buildWorld,
     buildWeaponModels: buildWeaponModels,
+    getWeaponThumbnails: getWeaponThumbnails,
     buildAvatarGun: buildAvatarGun,
     WALLS: WALLS, BOXES: BOXES
   };
