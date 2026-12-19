@@ -103,5 +103,15 @@ function makeHub() {
     guest.leave();
   });
 
+  await test('parseRoomInvite handles plain codes, pasted chat text, and CODE@IP:PORT direct invites', () => {
+    assert.deepStrictEqual(S.parseRoomInvite('kw3x9'), { room: 'KW3X9', host: null, port: 0 });
+    assert.deepStrictEqual(S.parseRoomInvite('  KW-3X9  '), { room: 'KW3X9', host: null, port: 0 });
+    assert.deepStrictEqual(S.parseRoomInvite('Join Kurinji War room: KW3X9'), { room: 'KW3X9', host: null, port: 0 });
+    assert.deepStrictEqual(S.parseRoomInvite('KW3X9@192.168.43.1:54321'), { room: 'KW3X9', host: '192.168.43.1', port: 54321 });
+    assert.deepStrictEqual(S.parseRoomInvite('Join me! KW3X9@192.168.1.24:48812'), { room: 'KW3X9', host: '192.168.1.24', port: 48812 });
+    assert.strictEqual(S.parseRoomInvite('ab').room, '');
+    assert.strictEqual(S.parseRoomInvite('').room, '');
+  });
+
   console.log('\n' + passed + ' passed, ' + (process.exitCode ? 'FAILED' : '0 failed'));
 })();

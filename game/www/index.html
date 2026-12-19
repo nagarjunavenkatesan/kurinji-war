@@ -96,6 +96,7 @@
       <span class="lobby-title">LOBBY</span>
       <span id="lobby-room-code" class="room-code"></span>
       <button class="btn-sm" onclick="KWUI.copyRoomCode()">COPY</button>
+      <button class="btn-sm" onclick="KWUI.copyInvite()" title="Copy direct code@IP:port invite for strict hotspots">INVITE</button>
       <button class="btn-sm btn-danger" onclick="KWUI.leaveRoom()">LEAVE</button>
     </div>
 
@@ -400,10 +401,11 @@
       <button class="modal-close" onclick="KWUI.closeModal()">✕</button>
     </div>
     <div class="join-body">
-      <input id="join-code" type="text" maxlength="8" placeholder="Room code (e.g. KW3X9)"
+      <input id="join-code" type="text" maxlength="64" placeholder="Code or CODE@IP:PORT"
              class="inp-code" autocomplete="off" autocapitalize="characters" spellcheck="false"
-             oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"
+             oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9@.: ]/g,'')"
              onkeydown="if(event.key==='Enter')KWUI.confirmJoin()">
+      <div class="dim small" style="text-align:center">Same Wi-Fi or Hotspot • Paste <b>CODE</b> or direct <b>INVITE</b></div>
       <button class="btn btn-primary" onclick="KWUI.confirmJoin()">JOIN</button>
     </div>
   </div>

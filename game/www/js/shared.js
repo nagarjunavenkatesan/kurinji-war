@@ -117,6 +117,37 @@
   }
   function isValidRoom(code) { return normalizeRoom(code).length >= 4; }
 
+  /**
+   * Parses a pasted room code OR full invite string:
+   *   "KW3X9"                       -> { room: "KW3X9", host: null, port: 0 }
+   *   "Join Kurinji War: KW3X9"     -> { room: "KW3X9", host: null, port: 0 }
+   *   "KW3X9@192.168.43.1:54321"    -> { room: "KW3X9", host: "192.168.43.1", port: 54321 }
+   */
+  function parseRoomInvite(raw) {
+    const text = String(raw == null ? '' : raw).trim();
+    if (!text) return { room: '', host: null, port: 0 };
+    // Full invite form: CODE@IP:PORT (anywhere inside pasted message)
+    const mFull = text.match(/([A-Za-z0-9]{4,8})\s*@\s*(\d{1,3}(?:\.\d{1,3}){3})\s*:\s*(\d{2,5})/);
+    if (mFull) {
+      const port = parseInt(mFull[3], 10);
+      if (port > 0 && port <= 65535) {
+        return { room: normalizeRoom(mFull[1]), host: mFull[2], port: port };
+      }
+    }
+    // Plain code
+    const direct = normalizeRoom(text);
+    if (direct && text.replace(/[\s\-_]/g, '').length <= 8) {
+      return { room: direct, host: null, port: 0 };
+    }
+    // Code embedded in chat message (prefer token containing at least one digit or 5-char uppercase code)
+    const tokens = text.split(/[^A-Za-z0-9]+/).filter(function (t) { return t.length >= 4 && t.length <= 8; });
+    const withDigit = tokens.find(function (t) { return /\d/.test(t); });
+    if (withDigit) return { room: normalizeRoom(withDigit), host: null, port: 0 };
+    const upper = tokens.find(function (t) { return /^[A-Z]{4,8}$/.test(t); });
+    if (upper) return { room: normalizeRoom(upper), host: null, port: 0 };
+    return { room: direct, host: null, port: 0 };
+  }
+
   const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I/O/0/1 ambiguity
   function generateRoomCode(rng) {
     const r = typeof rng === 'function' ? rng : Math.random;
@@ -322,7 +353,7 @@
     BOT_NAMES: BOT_NAMES,
     SPAWN_POINTS: SPAWN_POINTS,
     clamp: clamp, lerp: lerp, round3: round3, lookYaw: lookYaw,
-    sanitizeName: sanitizeName, normalizeRoom: normalizeRoom, isValidRoom: isValidRoom,
+    sanitizeName: sanitizeName, normalizeRoom: normalizeRoom, isValidRoom: isValidRoom, parseRoomInvite: parseRoomInvite,
     generateRoomCode: generateRoomCode, randomId: randomId, pickColor: pickColor,
     computeRoster: computeRoster,
     haversineKm: haversineKm, formatDistance: formatDistance, hasCoords: hasCoords, filterNearby: filterNearby,

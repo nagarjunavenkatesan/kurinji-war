@@ -43,6 +43,7 @@
       this.room = '';
       this.selfId = '';
       this.port = 0;
+      this.localIp = '';
       this.listeners = new Set();
       this.peers = new Map();
       this.pollTimer = null;
@@ -128,7 +129,18 @@
       const res = JSON.parse(this.bridge.joinRoom(room, id) || '{}');
       if (!res.ok) throw new Error(res.error || 'Unable to open UDP mesh');
       this.port = res.port | 0;
-      return { ok: true, port: this.port };
+      this.localIp = res.localIp || '';
+      return { ok: true, port: this.port, localIp: this.localIp };
+    }
+
+    getLocalIp() {
+      if (this.localIp) return this.localIp;
+      try {
+        if (this.bridge && this.bridge.getLocalIp) {
+          this.localIp = this.bridge.getLocalIp() || '';
+        }
+      } catch (e) { /* ignore */ }
+      return this.localIp;
     }
 
     stop() {
@@ -193,6 +205,7 @@
       this.room = '';
       this.selfId = '';
       this.port = 0;
+      this.localIp = '';
       this.listeners = new Set();
       this.peers = new Map();
       this.channel = null;
@@ -323,8 +336,8 @@
   }
 
   // =========================================================================== Lobby
-  const BEAT_MS = 900;
-  const PEER_TIMEOUT_MS = 4200;
+  const BEAT_MS = 850;
+  const PEER_TIMEOUT_MS = 5200;
   const ALL_READY_DELAY_MS = 900;
   const MAX_LINEUP = S.MAX_PLAYERS;
 
@@ -377,11 +390,12 @@
       this.port = res && res.port ? res.port : 0;
       this._startTimers();
       this._sendBeat();
-      // Beat a few times quickly so peers already in the room see us fast.
-      setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 180);
-      setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 520);
+      // Beat a few times quickly so peers already in the room see us almost instantly.
+      setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 150);
+      setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 420);
+      setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 820);
       this._changed(true);
-      return { ok: true, port: this.port };
+      return { ok: true, port: this.port, localIp: (res && res.localIp) ? res.localIp : '' };
     }
 
     _startTimers() {

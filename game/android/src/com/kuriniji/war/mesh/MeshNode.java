@@ -6,9 +6,11 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
+import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 public final class MeshNode {
     public static final String DEFAULT_DISCOVERY_GROUP = "239.255.77.88";
     public static final int DEFAULT_DISCOVERY_PORT = 42421;
+    public static final int DEFAULT_BROADCAST_PORT = 42422;
     public static final int PROTOCOL_VERSION = 1;
     private static final int MAX_KNOWN_IDS = 128;
     private static final int MAX_SYNC_ENTRIES = 256;
@@ -121,10 +124,11 @@ public final class MeshNode {
 
     private DatagramSocket socket;
     private MulticastSocket discoverySocket;
+    private DatagramSocket broadcastSocket;
     private volatile boolean running = false;
     private int boundPort = 0;
     private ScheduledExecutorService scheduler;
-    private Thread rxThread, discoveryThread;
+    private Thread rxThread, discoveryThread, broadcastThread;
     private final List<ScheduledFuture<?>> timers = new ArrayList<>();
 
     public MeshNode(Config config, Listener listener) {
@@ -204,7 +208,14 @@ public final class MeshNode {
                     }
                 }, syncIntervalMs, syncIntervalMs, TimeUnit.MILLISECONDS));
             }
-            if (cfg.discovery) startDiscoveryLocked();
+            if (cfg.discovery) {
+                startDiscoveryLocked();
+                // Fast initial burst so friends pasting the same room code discover each other in < 1s!
+                if (scheduler != null) {
+                    scheduler.schedule(this::safeAnnounce, 220, TimeUnit.MILLISECONDS);
+                    scheduler.schedule(this::safeAnnounce, 650, TimeUnit.MILLISECONDS);
+                }
+            }
             listener.onListening(boundPort);
             heartbeatLocked();
         }
@@ -213,9 +224,10 @@ public final class MeshNode {
     public void stop() {
         DatagramSocket s;
         MulticastSocket ds;
+        DatagramSocket bs;
         List<String> leaving = new ArrayList<>();
         synchronized (lock) {
-            if (!running && socket == null && discoverySocket == null) return;
+            if (!running && socket == null && discoverySocket == null && broadcastSocket == null) return;
             // Graceful departure: tell direct neighbours immediately so they stop gossiping us.
             if (running && socket != null) {
                 for (Neighbor nb : neighbors.values()) {
@@ -235,8 +247,10 @@ public final class MeshNode {
             routes.clear();
             s = socket;
             ds = discoverySocket;
+            bs = broadcastSocket;
             socket = null;
             discoverySocket = null;
+            broadcastSocket = null;
             if (scheduler != null) {
                 scheduler.shutdownNow();
                 scheduler = null;
@@ -244,6 +258,7 @@ public final class MeshNode {
             for (String pid : leaving) listener.onPeerLeave(pid, "stopped");
         }
         if (ds != null) try { ds.close(); } catch (Exception ignored) {}
+        if (bs != null) try { bs.close(); } catch (Exception ignored) {}
         if (s != null) s.close();
         boundPort = 0;
     }
@@ -504,50 +519,108 @@ public final class MeshNode {
             if (neighborAtLocked(host, port) != null) continue; // already sent above with split horizon
             sendToLocked(host, port, helloLocked(knownIdsLocked(null)));
         }
-        if (cfg.discovery && discoverySocket != null) {
-            try {
-                Map<String, Object> announce = helloLocked(Collections.emptyList());
-                byte[] buf = MeshCrypto.seal(key, announce);
-                InetAddress group = InetAddress.getByName(cfg.discoveryGroup);
-                discoverySocket.send(new DatagramPacket(buf, buf.length, group, cfg.discoveryPort));
-                incStat("tx");
-            } catch (Exception e) {
-                warn("multicast announce: " + e.getMessage());
+        if (cfg.discovery) announceDiscoveryLocked();
+    }
+
+    private void safeAnnounce() {
+        synchronized (lock) {
+            if (!running || !cfg.discovery) return;
+            announceDiscoveryLocked();
+        }
+    }
+
+    private void announceDiscoveryLocked() {
+        if (discoverySocket == null && broadcastSocket == null) return;
+        try {
+            Map<String, Object> announce = helloLocked(Collections.emptyList());
+            byte[] buf = MeshCrypto.seal(key, announce);
+            if (discoverySocket != null && !discoverySocket.isClosed()) {
+                try {
+                    InetAddress group = InetAddress.getByName(cfg.discoveryGroup);
+                    discoverySocket.send(new DatagramPacket(buf, buf.length, group, cfg.discoveryPort));
+                    incStat("tx");
+                } catch (Exception e) {
+                    warn("multicast announce: " + e.getMessage());
+                }
             }
+            if (broadcastSocket != null && !broadcastSocket.isClosed()) {
+                for (InetAddress addr : NearbyService.getBroadcastAddresses()) {
+                    try {
+                        broadcastSocket.send(new DatagramPacket(buf, buf.length, addr, DEFAULT_BROADCAST_PORT));
+                        incStat("tx");
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception e) {
+            warn("discovery announce: " + e.getMessage());
         }
     }
 
     private void startDiscoveryLocked() {
+        // 1. Multicast room discovery (239.255.77.88:42421) with explicit NetworkInterface fallback
         try {
             MulticastSocket ms = new MulticastSocket(null);
             ms.setReuseAddress(true);
             ms.bind(new InetSocketAddress(cfg.discoveryPort));
             InetAddress group = InetAddress.getByName(cfg.discoveryGroup);
+            try { ms.setTimeToLive(255); } catch (Exception ignored) {}
+            try { ms.setLoopbackMode(false); } catch (Exception ignored) {}
+            boolean joined = false;
+            // Join every up non-loopback multicast-capable interface (handles Wi-Fi + hotspot + mobile data).
             try {
-                ms.setTimeToLive(255);
-            } catch (Exception ignored) {
+                Enumeration<NetworkInterface> nis = NetworkInterface.getNetworkInterfaces();
+                if (nis != null) {
+                    while (nis.hasMoreElements()) {
+                        NetworkInterface ni = nis.nextElement();
+                        try {
+                            if (!ni.isUp() || ni.isLoopback() || !ni.supportsMulticast()) continue;
+                            ms.joinGroup(new InetSocketAddress(group, cfg.discoveryPort), ni);
+                            joined = true;
+                        } catch (Exception ignored) {}
+                    }
+                }
+            } catch (Exception ignored) {}
+            if (!joined) {
+                try {
+                    ms.joinGroup(group);
+                    joined = true;
+                } catch (Exception ignored) {}
             }
-            try {
-                ms.setLoopbackMode(false);
-            } catch (Exception ignored) {
+            if (joined) {
+                discoverySocket = ms;
+                discoveryThread = new Thread(() -> discoveryLoop(ms), "kw-mesh-discovery-" + id);
+                discoveryThread.setDaemon(true);
+                discoveryThread.start();
+                listener.onDiscoveryReady(cfg.discoveryGroup, cfg.discoveryPort);
+            } else {
+                ms.close();
             }
-            ms.joinGroup(group);
-            discoverySocket = ms;
-            discoveryThread = new Thread(() -> discoveryLoop(ms), "kw-mesh-discovery-" + id);
-            discoveryThread.setDaemon(true);
-            discoveryThread.start();
-            listener.onDiscoveryReady(cfg.discoveryGroup, cfg.discoveryPort);
         } catch (Exception e) {
-            warn("discovery unavailable: " + e.getMessage());
+            warn("discovery multicast unavailable: " + e.getMessage());
+        }
+
+        // 2. UDP subnet broadcast room discovery (port 42422) — bypasses hotspot multicast blocks!
+        try {
+            DatagramSocket bs = new DatagramSocket(null);
+            bs.setReuseAddress(true);
+            bs.setBroadcast(true);
+            bs.bind(new InetSocketAddress(DEFAULT_BROADCAST_PORT));
+            broadcastSocket = bs;
+            broadcastThread = new Thread(() -> discoveryLoop(bs), "kw-mesh-bcast-" + id);
+            broadcastThread.setDaemon(true);
+            broadcastThread.start();
+        } catch (Exception e) {
+            warn("discovery broadcast unavailable: " + e.getMessage());
         }
     }
 
-    private void discoveryLoop(MulticastSocket ms) {
+    private void discoveryLoop(DatagramSocket ds) {
         byte[] buf = new byte[65535];
-        while (running && !ms.isClosed()) {
+        while (running && !ds.isClosed()) {
             try {
                 DatagramPacket p = new DatagramPacket(buf, buf.length);
-                ms.receive(p);
+                ds.receive(p);
                 Map<String, Object> env = MeshCrypto.open(key, buf, p.getLength());
                 if (env == null) continue;
                 if (!"hello".equals(env.get("t"))) continue;

@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -40,10 +41,47 @@ public final class KurinijiBridge {
     private volatile NearbyService nearby;
     private volatile String nearbySelfId = "";
     private volatile Map<String, Object> lastLocation = null;
+    private WifiManager.MulticastLock multicastLock;
 
     public KurinijiBridge(MainActivity activity) {
         this.activity = activity;
         this.locProvider = new LocationProvider(activity);
+        // Warm up PBKDF2 discovery key in background so opening Home / scanning is instant.
+        Thread warm = new Thread(() -> {
+            try { MeshCrypto.discoveryKey(); } catch (Exception ignored) {}
+        }, "kw-crypto-warm");
+        warm.setDaemon(true);
+        warm.start();
+    }
+
+    private synchronized void acquireMulticastLock() {
+        try {
+            if (multicastLock == null) {
+                WifiManager wm = (WifiManager) activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    multicastLock = wm.createMulticastLock("kurinji-war-mesh");
+                    multicastLock.setReferenceCounted(false);
+                }
+            }
+            if (multicastLock != null && !multicastLock.isHeld()) {
+                multicastLock.acquire();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private synchronized void releaseMulticastLock() {
+        try {
+            if (multicastLock != null && multicastLock.isHeld()) {
+                multicastLock.release();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @JavascriptInterface
+    public String getLocalIp() {
+        return NearbyService.getLocalIpv4();
     }
 
     // ------------------------------------------------------------------ events
@@ -206,6 +244,7 @@ public final class KurinijiBridge {
 
     @JavascriptInterface
     public synchronized String startNearby(String selfId) {
+        acquireMulticastLock();
         String sid = (selfId == null || selfId.isEmpty()) ? "p" + MeshCrypto.randomHex(5) : selfId;
         if (nearby != null && nearby.isRunning() && sid.equals(nearbySelfId)) {
             Map<String, Object> res = new LinkedHashMap<>();
@@ -261,14 +300,15 @@ public final class KurinijiBridge {
     @JavascriptInterface
     public synchronized String joinRoom(String room, String id) {
         try {
+            acquireMulticastLock();
             leaveRoomInternal();
             MeshNode.Config cfg = new MeshNode.Config();
             cfg.id = id;
             cfg.room = room;
-            cfg.port = 0; // ephemeral UDP port; peers learn it from the beacon / hello
-            cfg.discovery = false; // LAN discovery is handled by NearbyService beacons
-            cfg.heartbeatMs = 2000;
-            cfg.peerTimeoutMs = 7000;
+            cfg.port = 0; // ephemeral UDP port; peers learn it from discovery hellos / nearby beacons
+            cfg.discovery = true; // direct multicast + subnet broadcast room discovery (fixes join by pasted code!)
+            cfg.heartbeatMs = 1000;
+            cfg.peerTimeoutMs = 6500;
             cfg.memberTimeoutMs = 20000;
             cfg.syncIntervalMs = 0;
             cfg.ttl = 8;
@@ -337,6 +377,7 @@ public final class KurinijiBridge {
             Map<String, Object> res = new LinkedHashMap<>();
             res.put("ok", true);
             res.put("port", node.getPort());
+            res.put("localIp", NearbyService.getLocalIpv4());
             return MiniJson.stringify(res);
         } catch (Exception e) {
             Map<String, Object> res = new LinkedHashMap<>();
@@ -412,6 +453,7 @@ public final class KurinijiBridge {
         res.put("id", node.getId());
         res.put("room", node.getRoom());
         res.put("port", node.getPort());
+        res.put("localIp", NearbyService.getLocalIpv4());
         res.put("peers", node.listPeers());
         res.put("stats", node.getStats());
         return MiniJson.stringify(res);
@@ -424,6 +466,7 @@ public final class KurinijiBridge {
                 nearby.stop();
                 nearby = null;
             }
+            releaseMulticastLock();
         }
     }
 }

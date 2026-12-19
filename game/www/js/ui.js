@@ -190,22 +190,48 @@
     if (state.transport) state.transport.stopNearby();
   }
 
+  const seededPeers = new Set();
+
+  function autoSeedFromNearby(room) {
+    if (!room || !state.transport || !state.transport.addSeed) return 0;
+    const norm = S.normalizeRoom(room);
+    if (!norm) return 0;
+    let added = 0;
+    (state.peers || []).forEach(function (p) {
+      if (!p || !p.host || !(p.port > 0)) return;
+      if (S.normalizeRoom(p.room) !== norm) return;
+      const key = norm + '|' + p.host + ':' + p.port;
+      if (seededPeers.has(key)) return;
+      seededPeers.add(key);
+      if (state.transport.addSeed(p.host, p.port)) added++;
+    });
+    return added;
+  }
+
   function refreshNearby() {
     if (!state.transport || !state.scanning) return;
     const raw = state.transport.getNearbyPeers() || [];
     state.peers = raw.filter(function(p){ return p && p.id && p.id !== state.identity.id; });
+    // If we are inside a lobby, auto-connect to any nearby friend advertising the exact same room code!
+    if (state.lobby && state.lobby.room) autoSeedFromNearby(state.lobby.room);
     renderNearbyList();
   }
 
   function pushPresence(extra) {
     const id = state.identity;
     const loc = state.loc;
+    // CRITICAL FIX: preserve active lobby room/count/port so periodic timer NEVER wipes them to '' / 0!
+    const snap = state.lobbySnap;
+    const inLobby = !!(state.lobby && state.lobby.room);
+    const activeRoom = inLobby ? state.lobby.room : '';
+    const activeCount = inLobby ? ((snap && snap.roster && snap.roster.length) || 1) : 1;
+    const activePort = inLobby ? ((state.transport && state.transport.port) || (snap && snap.port) || 0) : 0;
     const obj = Object.assign({
       name : id.name,
       color: id.color,
-      room : '',
-      count: 1,
-      port : 0,
+      room : activeRoom,
+      count: activeCount,
+      port : activePort,
       lat  : (loc && loc.lat) ? loc.lat : 0,
       lon  : (loc && loc.lon) ? loc.lon : 0,
       acc  : (loc && loc.acc) ? loc.acc : 0
@@ -395,6 +421,7 @@
 
   // ------------------------------------------------------------------ join modal
   function openJoinModal() {
+    state.pendingSeed = null;
     openModal('modal-join');
     const inp = $('join-code');
     if (inp) { inp.value = ''; inp.focus(); }
@@ -403,7 +430,9 @@
   // ------------------------------------------------------------------ lobby
   function createLobby(room, seedHost, seedPort) {
     if (state.lobby) { state.lobby.leave(); state.lobby = null; }
+    seededPeers.clear();
     const t = initTransport();
+    if (!state.scanning) startScan();
     const id = state.identity;
     const lobby = new KWNet.Lobby({
       transport: t,
@@ -413,12 +442,17 @@
       onNotice : onLobbyNotice
     });
     state.lobby = lobby;
-    lobby.start(room);
-    // push presence with room info
-    pushPresence({ room: room, count: 1, port: 0 });
+    const res = lobby.start(room);
+    const livePort = (res && res.port) || t.port || 0;
+    // Advertise real UDP port immediately so friends' NearbyService beacons can direct-seed us!
+    pushPresence({ room: room, count: 1, port: livePort });
+    // Auto-seed immediately from explicit invite IP:PORT or any nearby peer already in this room.
     if (seedHost && seedPort) {
-      setTimeout(function(){ t.addSeed(seedHost, seedPort); }, 150);
+      seededPeers.add(room + '|' + seedHost + ':' + seedPort);
+      t.addSeed(seedHost, seedPort);
+      setTimeout(function(){ if (state.lobby === lobby) t.addSeed(seedHost, seedPort); }, 250);
     }
+    autoSeedFromNearby(room);
     setScreen('lobby');
   }
 
@@ -477,9 +511,12 @@
     }
     const niEl = $('lobby-net-info');
     if (niEl) {
-      const p = state.transport && state.transport.port ? state.transport.port : 0;
-      const modeLbl = state.native ? ('Wi-Fi/LAN Mesh' + (p ? ' :' + p : ' (binding…)')) : 'Browser Sim Channel';
-      niEl.textContent = modeLbl + ' • Range ≤ ' + Math.round(state.radiusKm * 1000) + ' m • Share code with friends';
+      const p = (state.transport && state.transport.port) ? state.transport.port : (snap.port || 0);
+      const ip = (state.transport && state.transport.getLocalIp) ? state.transport.getLocalIp() : '';
+      const count = snap.roster ? snap.roster.length : 1;
+      const modeLbl = state.native ? ('LAN/Hotspot ' + (ip ? ip + ':' + p : (p ? ':' + p : '(binding…)'))) : 'Browser Sim';
+      const searchTxt = count <= 1 ? ' • Searching for friends in ' + esc(snap.room || '') + '…' : ' • Connected (' + count + ' peers)';
+      niEl.textContent = modeLbl + searchTxt;
     }
 
     // weapon inline picker
@@ -576,13 +613,14 @@
 
   function confirmJoin() {
     const inp = $('join-code');
-    const raw  = inp ? inp.value : '';
-    const room = S.normalizeRoom(raw);
-    if (!room) { showToast('Invalid room code (4–8 chars)', 2000); return; }
+    const raw = inp ? inp.value : '';
+    const parsed = S.parseRoomInvite(raw);
+    if (!parsed.room) { showToast('Paste a valid room code (4–8 chars)', 2200); return; }
     closeModal();
-    const seed = state.pendingSeed;
+    const seed = (parsed.host && parsed.port) ? { host: parsed.host, port: parsed.port } : state.pendingSeed;
     state.pendingSeed = null;
-    createLobby(room, seed && seed.host, seed && seed.port);
+    showToast('Joining room ' + parsed.room + (seed ? ' (direct)…' : '…'), 1800);
+    createLobby(parsed.room, seed && seed.host, seed && seed.port);
   }
 
   function createRoom() {
@@ -591,19 +629,50 @@
     createLobby(room, null, null);
   }
 
+  function copyTextFallback(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () {});
+      }
+    } catch (e) {}
+    // Fallback for Android WebView (file:// origin where navigator.clipboard may be blocked)
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+
   function copyRoomCode() {
     const el = $('lobby-room-code');
     const code = el ? el.textContent.trim() : '';
     if (!code) return;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code);
-    } catch(e){}
+    copyTextFallback(code);
     showToast('Room code copied: ' + code, 1500);
+  }
+
+  function copyInvite() {
+    const el = $('lobby-room-code');
+    const code = el ? el.textContent.trim() : '';
+    if (!code) return;
+    const ip = (state.transport && state.transport.getLocalIp) ? state.transport.getLocalIp() : '';
+    const port = (state.transport && state.transport.port) ? state.transport.port : 0;
+    const invite = (ip && port) ? (code + '@' + ip + ':' + port) : code;
+    copyTextFallback(invite);
+    showToast('Invite copied: ' + invite, 2200);
   }
 
   function leaveRoom() {
     if (state.lobby) { state.lobby.leave(); state.lobby = null; }
     state.lobbySnap = null;
+    seededPeers.clear();
+    pushPresence({ room: '', count: 1, port: 0 });
     setScreen('home');
   }
 
@@ -685,6 +754,7 @@
     // lobby
     createRoom  : createRoom,
     copyRoomCode: copyRoomCode,
+    copyInvite  : copyInvite,
     openJoinModal: openJoinModal,
     confirmJoin : confirmJoin,
     leaveRoom   : leaveRoom,

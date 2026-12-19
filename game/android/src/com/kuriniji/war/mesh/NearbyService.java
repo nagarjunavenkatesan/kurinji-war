@@ -1,8 +1,11 @@
 package com.kuriniji.war.mesh;
 
 import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.net.SocketException;
@@ -10,8 +13,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -32,8 +37,10 @@ import java.util.function.Consumer;
 public final class NearbyService {
     public static final String DISCOVERY_GROUP = "239.255.77.88";
     public static final int DISCOVERY_PORT = 42421;
-    private static final long BEACON_INTERVAL_MS = 2500;
-    private static final long PEER_STALE_MS = 12000;
+    public static final int BROADCAST_PORT = 42423;
+    private static final long BEACON_INTERVAL_MS = 2000;
+    private static final long PEER_STALE_MS = 14000;
+    private static final long MAX_CLOCK_SKEW_MS = 900_000; // 15 min tolerance for phone clock drift
 
     private final String selfId;
     private final String group;
@@ -45,9 +52,11 @@ public final class NearbyService {
     private Map<String, Object> presence = new LinkedHashMap<>();
 
     private MulticastSocket socket;
+    private DatagramSocket bcastSocket;
     private InetAddress groupAddr;
     private volatile boolean running = false;
     private Thread rxThread;
+    private Thread bcastRxThread;
     private ScheduledExecutorService scheduler;
 
     public NearbyService(String selfId, Consumer<String> warningSink) {
@@ -80,27 +89,79 @@ public final class NearbyService {
         this.presence = copy;
     }
 
+    /** Returns 255.255.255.255 plus every up non-loopback IPv4 interface broadcast address. */
+    public static List<InetAddress> getBroadcastAddresses() {
+        Set<InetAddress> out = new LinkedHashSet<>();
+        try {
+            out.add(InetAddress.getByName("255.255.255.255"));
+        } catch (Exception ignored) {
+        }
+        try {
+            Enumeration<NetworkInterface> nis = NetworkInterface.getNetworkInterfaces();
+            if (nis != null) {
+                while (nis.hasMoreElements()) {
+                    NetworkInterface ni = nis.nextElement();
+                    try {
+                        if (!ni.isUp() || ni.isLoopback()) continue;
+                        for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                            InetAddress bc = ia.getBroadcast();
+                            if (bc != null) out.add(bc);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** Returns the best active non-loopback IPv4 LAN/hotspot address, or empty string if unavailable. */
+    public static String getLocalIpv4() {
+        String fallback = "";
+        try {
+            Enumeration<NetworkInterface> nis = NetworkInterface.getNetworkInterfaces();
+            if (nis != null) {
+                while (nis.hasMoreElements()) {
+                    NetworkInterface ni = nis.nextElement();
+                    try {
+                        if (!ni.isUp() || ni.isLoopback()) continue;
+                        String name = ni.getName() == null ? "" : ni.getName().toLowerCase();
+                        boolean wifiLike = name.startsWith("wlan") || name.startsWith("ap")
+                                || name.startsWith("swlan") || name.startsWith("eth") || name.startsWith("rndis");
+                        Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                        while (addrs.hasMoreElements()) {
+                            InetAddress a = addrs.nextElement();
+                            if (!(a instanceof Inet4Address) || a.isLoopbackAddress()) continue;
+                            String ip = a.getHostAddress();
+                            if (ip == null || ip.startsWith("127.")) continue;
+                            if (wifiLike && (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172."))) {
+                                return ip;
+                            }
+                            if (fallback.isEmpty()) fallback = ip;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return fallback;
+    }
+
     public synchronized void start() {
         if (running) return;
+        boolean mcastOk = false;
+        boolean bcastOk = false;
         try {
             MulticastSocket ms = new MulticastSocket(null);
             ms.setReuseAddress(true);
             ms.bind(new InetSocketAddress(port));
             InetAddress groupAddress = InetAddress.getByName(group);
+            try { ms.setTimeToLive(255); } catch (Exception ignored) {}
+            try { ms.setLoopbackMode(false); } catch (Exception ignored) {}
+            // Join every up non-loopback multicast-capable interface (handles Wi-Fi + hotspot + mobile data).
             try {
-                ms.setTimeToLive(255);
-            } catch (Exception ignored) {
-            }
-            try {
-                ms.setLoopbackMode(false);
-            } catch (Exception ignored) {
-            }
-            boolean joined = false;
-            try {
-                ms.joinGroup(groupAddress);
-                joined = true;
-            } catch (Exception first) {
-                // Some Android devices need an explicit multicast-capable interface.
                 Enumeration<NetworkInterface> nis = NetworkInterface.getNetworkInterfaces();
                 if (nis != null) {
                     while (nis.hasMoreElements()) {
@@ -108,33 +169,66 @@ public final class NearbyService {
                         try {
                             if (!ni.isUp() || ni.isLoopback() || !ni.supportsMulticast()) continue;
                             ms.joinGroup(new InetSocketAddress(groupAddress, port), ni);
-                            joined = true;
+                            mcastOk = true;
                         } catch (Exception ignored) {
                         }
                     }
                 }
+            } catch (Exception ignored) {}
+            if (!mcastOk) {
+                try {
+                    ms.joinGroup(groupAddress);
+                    mcastOk = true;
+                } catch (Exception ignored) {}
             }
-            if (!joined) {
+            if (mcastOk) {
+                socket = ms;
+                groupAddr = groupAddress;
+            } else {
                 ms.close();
-                throw new SocketException("could not join multicast group " + group);
             }
-            socket = ms;
-            groupAddr = groupAddress;
-            running = true;
+        } catch (Exception e) {
+            if (warn != null) warn.accept("nearby multicast unavailable: " + e.getMessage());
+        }
+
+        // UDP subnet broadcast fallback (works on mobile hotspots & routers that drop multicast!)
+        try {
+            DatagramSocket bs = new DatagramSocket(null);
+            bs.setReuseAddress(true);
+            bs.setBroadcast(true);
+            bs.bind(new InetSocketAddress(BROADCAST_PORT));
+            bcastSocket = bs;
+            bcastOk = true;
+        } catch (Exception e) {
+            if (warn != null) warn.accept("nearby broadcast unavailable: " + e.getMessage());
+        }
+
+        if (!mcastOk && !bcastOk) {
+            running = false;
+            if (warn != null) warn.accept("nearby discovery unavailable (no multicast or broadcast socket)");
+            return;
+        }
+
+        running = true;
+        if (mcastOk && socket != null) {
+            final MulticastSocket ms = socket;
             rxThread = new Thread(() -> receiveLoop(ms), "kw-nearby-rx");
             rxThread.setDaemon(true);
             rxThread.start();
-            scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "kw-nearby-beacon");
-                t.setDaemon(true);
-                return t;
-            });
-            scheduler.scheduleAtFixedRate(this::safeBeacon, 0, BEACON_INTERVAL_MS, TimeUnit.MILLISECONDS);
-            if (warn != null) warn.accept("nearby discovery ready on " + group + ":" + port);
-        } catch (Exception e) {
-            running = false;
-            if (warn != null) warn.accept("nearby discovery unavailable: " + e.getMessage());
         }
+        if (bcastOk && bcastSocket != null) {
+            final DatagramSocket bs = bcastSocket;
+            bcastRxThread = new Thread(() -> receiveLoop(bs), "kw-nearby-bcast-rx");
+            bcastRxThread.setDaemon(true);
+            bcastRxThread.start();
+        }
+        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "kw-nearby-beacon");
+            t.setDaemon(true);
+            return t;
+        });
+        scheduler.scheduleAtFixedRate(this::safeBeacon, 0, BEACON_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        if (warn != null) warn.accept("nearby discovery ready (mcast=" + mcastOk + ", bcast=" + bcastOk + ")");
     }
 
     public synchronized void stop() {
@@ -144,11 +238,12 @@ public final class NearbyService {
             scheduler = null;
         }
         if (socket != null) {
-            try {
-                socket.close();
-            } catch (Exception ignored) {
-            }
+            try { socket.close(); } catch (Exception ignored) {}
             socket = null;
+        }
+        if (bcastSocket != null) {
+            try { bcastSocket.close(); } catch (Exception ignored) {}
+            bcastSocket = null;
         }
         peers.clear();
     }
@@ -176,27 +271,36 @@ public final class NearbyService {
     }
 
     private void sendBeacon() throws Exception {
-        MulticastSocket ms = socket;
-        if (!running || ms == null || groupAddr == null) return;
+        if (!running) return;
         Map<String, Object> env = new LinkedHashMap<>();
         env.put("t", "beacon");
         env.put("v", 1);
         env.put("k", "kw-nearby");
-        env.put("app", "Kuriniji War");
+        env.put("app", "Kurinji War");
         env.put("id", selfId);
         env.put("ts", System.currentTimeMillis());
         Map<String, Object> p = presence;
         if (p != null) env.putAll(p);
         byte[] buf = MeshCrypto.seal(key, env);
-        ms.send(new DatagramPacket(buf, buf.length, groupAddr, port));
+
+        MulticastSocket ms = socket;
+        if (ms != null && groupAddr != null && !ms.isClosed()) {
+            try { ms.send(new DatagramPacket(buf, buf.length, groupAddr, port)); } catch (Exception ignored) {}
+        }
+        DatagramSocket bs = bcastSocket;
+        if (bs != null && !bs.isClosed()) {
+            for (InetAddress addr : getBroadcastAddresses()) {
+                try { bs.send(new DatagramPacket(buf, buf.length, addr, BROADCAST_PORT)); } catch (Exception ignored) {}
+            }
+        }
     }
 
-    private void receiveLoop(MulticastSocket ms) {
+    private void receiveLoop(DatagramSocket ds) {
         byte[] buf = new byte[8192];
-        while (running && !ms.isClosed()) {
+        while (running && !ds.isClosed()) {
             try {
                 DatagramPacket p = new DatagramPacket(buf, buf.length);
-                ms.receive(p);
+                ds.receive(p);
                 Map<String, Object> env = MeshCrypto.open(key, buf, p.getLength());
                 if (env == null) continue;
                 if (!"beacon".equals(env.get("t")) || !"kw-nearby".equals(env.get("k"))) continue;
@@ -205,7 +309,7 @@ public final class NearbyService {
                 if (pid.isEmpty() || pid.equals(selfId) || pid.length() > 40) continue;
                 long now = System.currentTimeMillis();
                 long ts = MiniJson.lng(env, "ts", now);
-                if (Math.abs(now - ts) > 60000) continue; // stale/replayed beacon
+                if (Math.abs(now - ts) > MAX_CLOCK_SKEW_MS) continue; // reject very old replays while tolerating clock drift
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("id", pid);
                 info.put("host", p.getAddress().getHostAddress());
