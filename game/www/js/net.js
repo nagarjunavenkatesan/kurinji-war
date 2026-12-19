@@ -331,6 +331,181 @@
     destroy() { this.stop(); this.listeners.clear(); }
   }
 
+  // =========================================================================== HybridTransport (Cloud WSS Relay + LAN UDP Mesh)
+  const HYBRID_DEDUPE_MS = 12000;
+
+  class HybridTransport {
+    constructor(lan, cloud) {
+      this.lan = lan;
+      this.cloud = cloud;
+      this.native = !!lan.native;
+      this.isAndroid = !!lan.isAndroid;
+      this.room = '';
+      this.selfId = '';
+      this.port = 0;
+      this.localIp = '';
+      this.listeners = new Set();
+      this._seen = new Map();
+      this._pruneTimer = setInterval(() => this._pruneSeen(), 5000);
+
+      lan.on((evt) => this._onLanEvent(evt));
+      if (cloud) cloud.on((evt) => this._onCloudEvent(evt));
+    }
+
+    on(cb) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
+    _emit(evt) {
+      this.listeners.forEach((cb) => { try { cb(evt); } catch (e) { console.error('hybrid listener', e); } });
+    }
+
+    _markNew(mid) {
+      if (!mid) return true;
+      const now = Date.now();
+      if (this._seen.has(mid)) return false;
+      this._seen.set(mid, now + HYBRID_DEDUPE_MS);
+      return true;
+    }
+
+    _pruneSeen() {
+      const now = Date.now();
+      this._seen.forEach((exp, k) => { if (exp <= now) this._seen.delete(k); });
+    }
+
+    _newMid() {
+      return (this.selfId || 'p').slice(0, 6) + '-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 7);
+    }
+
+    _onLanEvent(evt) {
+      if (!evt) return;
+      if (evt.type === 'listening') { this.port = evt.port | 0; }
+      if (evt.type === 'data' || evt.type === 'message') {
+        // Dedupe envelopes carrying a hybrid mid inside payload.__hmid
+        const p = evt.payload;
+        if (p && typeof p === 'object' && p.__hmid) {
+          if (!this._markNew(p.__hmid)) return;
+        }
+      }
+      this._emit(evt);
+    }
+
+    _onCloudEvent(evt) {
+      if (!evt) return;
+      if (evt.type === 'relay_status') {
+        this._emit(evt);
+        return;
+      }
+      if (evt.type === 'data' || evt.type === 'message') {
+        const p = evt.payload;
+        const mid = evt.mid || (p && typeof p === 'object' ? p.__hmid : '');
+        if (!this._markNew(mid)) return;
+      }
+      this._emit(evt);
+    }
+
+    start(room, id) {
+      this.room = room;
+      this.selfId = id;
+      this._seen.clear();
+      let lanRes = { ok: false, port: 0, localIp: '' };
+      try { lanRes = this.lan.start(room, id) || lanRes; } catch (e) { console.warn('[Hybrid] LAN start:', e); }
+      this.port = lanRes.port | 0;
+      this.localIp = lanRes.localIp || (this.lan.getLocalIp ? this.lan.getLocalIp() : '');
+      if (this.cloud) {
+        try { this.cloud.joinRoom(room, id); } catch (e) { console.warn('[Hybrid] Cloud start:', e); }
+      }
+      return { ok: true, port: this.port, localIp: this.localIp, cloud: !!(this.cloud && this.cloud.connected) };
+    }
+
+    stop() {
+      if (this.cloud) { try { this.cloud.leaveRoom(); } catch (e) {} }
+      try { this.lan.stop(); } catch (e) {}
+      this.room = '';
+      this.port = 0;
+    }
+
+    addSeed(host, port) { return this.lan.addSeed ? this.lan.addSeed(host, port) : false; }
+
+    broadcast(topic, payload) {
+      const mid = this._newMid();
+      const wrapped = (payload && typeof payload === 'object' && !Array.isArray(payload))
+        ? Object.assign({ __hmid: mid }, payload) : payload;
+      let sent = false;
+      if (this.cloud && this.cloud.broadcast(topic, wrapped, mid)) sent = true;
+      try { this.lan.broadcast(topic, wrapped); sent = true; } catch (e) {}
+      return sent ? mid : '';
+    }
+
+    sendTo(dst, topic, payload) {
+      const mid = this._newMid();
+      const wrapped = (payload && typeof payload === 'object' && !Array.isArray(payload))
+        ? Object.assign({ __hmid: mid }, payload) : payload;
+      let sent = false;
+      if (this.cloud && this.cloud.sendTo(dst, topic, wrapped, mid)) sent = true;
+      try { this.lan.sendTo(dst, topic, wrapped); sent = true; } catch (e) {}
+      return sent ? mid : '';
+    }
+
+    getPort() { return this.port || (this.lan.getPort ? this.lan.getPort() : 0); }
+    getLocalIp() { return this.localIp || (this.lan.getLocalIp ? this.lan.getLocalIp() : ''); }
+    getRoomInfo() { return this.lan.getRoomInfo ? this.lan.getRoomInfo() : {}; }
+    getStatus() {
+      const ip = this.getLocalIp();
+      const g = (typeof globalThis !== 'undefined') ? globalThis : {};
+      const cgnat = (g.KWRelay && g.KWRelay.isCgnatIp)
+        ? g.KWRelay.isCgnatIp(ip) : /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip || '');
+      return {
+        cloudConnected: !!(this.cloud && this.cloud.connected),
+        cloudConnecting: !!(this.cloud && this.cloud.connecting),
+        broker: (this.cloud && this.cloud.activeBroker) || '',
+        lanPort: this.getPort(),
+        localIp: ip,
+        isCgnat: cgnat
+      };
+    }
+
+    startNearby(selfId) {
+      this.selfId = selfId || this.selfId;
+      let lanRes = { ok: false, running: false };
+      try { lanRes = this.lan.startNearby(this.selfId) || lanRes; } catch (e) {}
+      if (this.cloud) {
+        try { this.cloud.startNearby(this.selfId); } catch (e) {}
+      }
+      return { ok: true, running: true, lan: !!lanRes.running, cloud: !!(this.cloud) };
+    }
+    stopNearby() {
+      if (this.cloud) { try { this.cloud.stopNearby(); } catch (e) {} }
+      try { this.lan.stopNearby(); } catch (e) {}
+    }
+    isNearbyRunning() { return !!(this.lan.isNearbyRunning() || (this.cloud && this.cloud.nearbyRunning)); }
+    updatePresence(obj) {
+      try { this.lan.updatePresence(obj); } catch (e) {}
+      if (this.cloud) { try { this.cloud.updatePresence(obj); } catch (e) {} }
+      return true;
+    }
+    getNearbyPeers() {
+      const byId = new Map();
+      const lanList = (this.lan.getNearbyPeers && this.lan.getNearbyPeers()) || [];
+      const cloudList = (this.cloud && this.cloud.getNearbyPeers && this.cloud.getNearbyPeers()) || [];
+      cloudList.forEach((p) => { if (p && p.id) byId.set(p.id, p); });
+      // LAN entries win when both exist because they carry direct LAN host IP for zero-latency seeding!
+      lanList.forEach((p) => { if (p && p.id) byId.set(p.id, Object.assign({}, byId.get(p.id) || {}, p)); });
+      return Array.from(byId.values());
+    }
+    getLocation() { return this.lan.getLocation ? this.lan.getLocation() : { ok: false }; }
+    hasLocationPermission() { return this.lan.hasLocationPermission ? this.lan.hasLocationPermission() : false; }
+    requestLocationPermission() { return this.lan.requestLocationPermission ? this.lan.requestLocationPermission() : false; }
+    hasCameraPermission() { return this.lan.hasCameraPermission ? this.lan.hasCameraPermission() : false; }
+    requestCameraPermission() { return this.lan.requestCameraPermission ? this.lan.requestCameraPermission() : false; }
+    vibrate(ms) { if (this.lan.vibrate) this.lan.vibrate(ms); }
+    keepScreenOn(on) { if (this.lan.keepScreenOn) this.lan.keepScreenOn(on); }
+    getDeviceInfo() { return this.lan.getDeviceInfo ? this.lan.getDeviceInfo() : {}; }
+    destroy() {
+      if (this._pruneTimer) { clearInterval(this._pruneTimer); this._pruneTimer = null; }
+      if (this.cloud) { try { this.cloud.destroy(); } catch (e) {} }
+      try { this.lan.destroy(); } catch (e) {}
+      this.listeners.clear();
+    }
+  }
+
   function detectNative() {
     try { return typeof KurinijiNative !== 'undefined' && KurinijiNative && typeof KurinijiNative.poll === 'function'; } catch (e) { return false; }
   }
@@ -789,7 +964,7 @@
   function isFiniteNum(v) { return typeof v === 'number' && isFinite(v); }
 
   return {
-    AndroidTransport, SimTransport, Lobby, MatchNet, detectNative,
+    AndroidTransport, SimTransport, HybridTransport, Lobby, MatchNet, detectNative,
     SIM_BASE, validId, validColor, validWeapon, sanitizePlayer, isFiniteNum,
     BEAT_MS, PEER_TIMEOUT_MS, ALL_READY_DELAY_MS
   };

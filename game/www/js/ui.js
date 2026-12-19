@@ -119,17 +119,20 @@
     refreshNearby();
   }
 
-  // ------------------------------------------------------------------ transport init
+  // ------------------------------------------------------------------ transport init (Hybrid: Cloud WSS Relay + LAN UDP Mesh!)
   function initTransport() {
     if (state.transport) return state.transport;
+    let lan;
     if (KWNet.detectNative()) {
       state.native = true;
       const bridge = window.KurinijiBridge || window.KurinijiNative;
-      state.transport = new KWNet.AndroidTransport(bridge);
+      lan = new KWNet.AndroidTransport(bridge);
     } else {
       state.native = false;
-      state.transport = new KWNet.SimTransport({ demo: true });
+      lan = new KWNet.SimTransport({ demo: true });
     }
+    const cloud = (root.KWRelay && root.KWRelay.CloudRelay) ? new root.KWRelay.CloudRelay() : null;
+    state.transport = (KWNet.HybridTransport && cloud) ? new KWNet.HybridTransport(lan, cloud) : lan;
     state.transport.on(onTransportEvent);
     return state.transport;
   }
@@ -150,6 +153,10 @@
       case 'location_permission':
         if (evt.granted) state.transport.getLocation();
         break;
+      case 'relay_status':
+        renderNearbyList();
+        if (state.lobbySnap) renderLobby(state.lobbySnap);
+        break;
       case 'listening':
         if (state.lobbySnap && state.scanning) {
           pushPresence({ room: state.lobbySnap.room || '', count: state.lobbySnap.roster ? state.lobbySnap.roster.length : 1, port: evt.port || 0 });
@@ -168,6 +175,7 @@
   }
 
   // ------------------------------------------------------------------ nearby
+  let _locTick = 0;
   function startScan() {
     if (state.scanning) return;
     state.scanning = true;
@@ -177,6 +185,11 @@
     else t.getLocation();
     pushPresence();
     state.nearbyTimer = setInterval(function(){
+      _locTick++;
+      // Keep retrying GPS/Network location until locked (or refresh every ~20s while scanning).
+      if (state.transport && state.transport.hasLocationPermission()) {
+        if (!state.loc || (_locTick % 8 === 0)) state.transport.getLocation();
+      }
       refreshNearby();
       pushPresence();
     }, 2500);
@@ -243,14 +256,23 @@
     const el = $('nearby-list');
     if (!el) return;
     if (!state.scanning) { el.innerHTML = '<p class="dim">Scan stopped.</p>'; return; }
+    const st = (state.transport && state.transport.getStatus) ? state.transport.getStatus() : {};
     const { located, unlocated } = S.filterNearby(state.peers, state.loc, state.radiusKm);
     const all = located.concat(unlocated);
+    const netBadge = st.cloudConnected
+      ? '<span style="color:#22c55e">● Online</span>'
+      : (st.cloudConnecting ? '<span style="color:#ffb347">◌ Connecting…</span>' : '<span style="color:#ff8c42">○ LAN Only</span>');
+    const gpsBadge = state.loc
+      ? ('GPS ±' + Math.round(state.loc.acc || 0) + 'm')
+      : (state.locStatus === 'permission' ? 'Location denied' : (state.locStatus === 'disabled' ? 'Turn on GPS' : 'Locking GPS…'));
     if (!all.length) {
-      el.innerHTML = '<p class="dim">Scanning within ' + Math.round(state.radiusKm * 1000) + ' m…</p>';
+      el.innerHTML = '<p class="dim">' + netBadge + ' • ' + gpsBadge + ' • Scanning within ' + Math.round(state.radiusKm * 1000) + ' m…'
+        + (state.loc ? '' : '<br><small>Allow GPS to discover friends on 4G/5G, or use CREATE/JOIN room code.</small>') + '</p>';
       return;
     }
-    el.innerHTML = all.map(function(p){
-      const dist = p.distanceKm != null ? S.formatDistance(p.distanceKm) : 'LAN';
+    el.innerHTML = '<div class="dim small" style="margin-bottom:4px">' + netBadge + ' • ' + gpsBadge + ' • ' + all.length + ' nearby</div>'
+      + all.map(function(p){
+      const dist = p.distanceKm != null ? S.formatDistance(p.distanceKm) : (p.via === 'cloud' ? 'Online' : 'LAN');
       const full = (p.count || 0) >= S.MAX_PLAYERS;
       const empty = !p.room || p.room === '';
       const disabled = full || empty;
@@ -511,11 +533,25 @@
     }
     const niEl = $('lobby-net-info');
     if (niEl) {
-      const p = (state.transport && state.transport.port) ? state.transport.port : (snap.port || 0);
-      const ip = (state.transport && state.transport.getLocalIp) ? state.transport.getLocalIp() : '';
+      const st = (state.transport && state.transport.getStatus) ? state.transport.getStatus() : {};
       const count = snap.roster ? snap.roster.length : 1;
-      const modeLbl = state.native ? ('LAN/Hotspot ' + (ip ? ip + ':' + p : (p ? ':' + p : '(binding…)'))) : 'Browser Sim';
-      const searchTxt = count <= 1 ? ' • Searching for friends in ' + esc(snap.room || '') + '…' : ' • Connected (' + count + ' peers)';
+      let modeLbl = '';
+      if (st.cloudConnected) {
+        modeLbl = st.isCgnat ? '● Online Relay LIVE (4G/5G)' : '● Online Relay LIVE + LAN';
+        niEl.style.color = '#22c55e';
+      } else if (st.cloudConnecting) {
+        modeLbl = st.isCgnat ? '◌ Connecting Online Relay (4G/5G)…' : '◌ Connecting Online Relay + LAN…';
+        niEl.style.color = '#ffb347';
+      } else if (state.native) {
+        modeLbl = st.isCgnat
+          ? '⚠ Mobile Data offline — enable Internet or Wi-Fi Hotspot'
+          : ('○ Offline LAN/Hotspot ' + (st.localIp ? st.localIp + ':' + st.lanPort : (st.lanPort ? ':' + st.lanPort : '')));
+        niEl.style.color = st.isCgnat ? '#ff6b5e' : '';
+      } else {
+        modeLbl = 'Browser Sim Channel';
+        niEl.style.color = '';
+      }
+      const searchTxt = count <= 1 ? ' • Searching for friends in ' + (snap.room || '') + '…' : ' • Connected (' + count + ' peers)';
       niEl.textContent = modeLbl + searchTxt;
     }
 
@@ -670,9 +706,9 @@
     const el = $('lobby-room-code');
     const code = el ? el.textContent.trim() : '';
     if (!code) return;
-    const ip = (state.transport && state.transport.getLocalIp) ? state.transport.getLocalIp() : '';
-    const port = (state.transport && state.transport.port) ? state.transport.port : 0;
-    const invite = (ip && port) ? (code + '@' + ip + ':' + port) : code;
+    const st = (state.transport && state.transport.getStatus) ? state.transport.getStatus() : {};
+    // On 4G/5G CGNAT (100.64.x.x-100.127.x.x), direct LAN IP isn't reachable — copy clean room code!
+    const invite = (!st.isCgnat && st.localIp && st.lanPort) ? (code + '@' + st.localIp + ':' + st.lanPort) : code;
     copyTextFallback(invite);
     showToast('Invite copied: ' + invite, 2200);
   }

@@ -130,15 +130,19 @@ public final class LocationProvider {
         }
         main.post(() -> {
             boolean done = false;
+            final boolean[] gotGps = {false};
             String[] order = fineGranted()
-                    ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}
+                    ? new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}
                     : new String[]{LocationManager.NETWORK_PROVIDER};
-            for (String provider : order) {
+            // Query BOTH Network (fast indoors!) and GPS (precise outdoors!) in parallel.
+            for (final String provider : order) {
                 try {
                     if (!manager.isProviderEnabled(provider)) continue;
                     final LocationListener listener = new LocationListener() {
                         @Override
                         public void onLocationChanged(Location location) {
+                            if (LocationManager.GPS_PROVIDER.equals(provider)) gotGps[0] = true;
+                            else if (gotGps[0]) return; // don't overwrite a fresh GPS fix with coarser network fix
                             requestInFlight = false;
                             Map<String, Object> m = describe(location);
                             last = m;
@@ -161,30 +165,30 @@ public final class LocationProvider {
                     };
                     manager.requestSingleUpdate(provider, listener, Looper.getMainLooper());
                     done = true;
-                    // Fallback: if no fix arrives within 12 s, try whatever last-known exists.
-                    main.postDelayed(() -> {
-                        synchronized (LocationProvider.this) {
-                            if (!requestInFlight) return;
-                            requestInFlight = false;
-                        }
-                        Location l = bestLastKnown();
-                        Map<String, Object> out = new LinkedHashMap<>();
-                        if (l != null) {
-                            out.putAll(describe(l));
-                            out.put("ok", true);
-                            out.put("stale", true);
-                        } else {
-                            out.put("ok", false);
-                            out.put("reason", "timeout");
-                        }
-                        if (callback != null) callback.onLocation(out);
-                    }, 12000);
-                    break;
                 } catch (SecurityException ignored) {
                 } catch (Exception ignored) {
                 }
             }
-            if (!done) {
+            if (done) {
+                // Fallback: if neither provider replies within 10 s, return cached last-known if available.
+                main.postDelayed(() -> {
+                    synchronized (LocationProvider.this) {
+                        if (!requestInFlight) return;
+                        requestInFlight = false;
+                    }
+                    Location l = bestLastKnown();
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    if (l != null) {
+                        out.putAll(describe(l));
+                        out.put("ok", true);
+                        out.put("stale", true);
+                    } else {
+                        out.put("ok", false);
+                        out.put("reason", "timeout");
+                    }
+                    if (callback != null) callback.onLocation(out);
+                }, 10000);
+            } else {
                 requestInFlight = false;
                 Map<String, Object> err = new LinkedHashMap<>();
                 err.put("ok", false);
