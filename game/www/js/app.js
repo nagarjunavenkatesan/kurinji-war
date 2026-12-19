@@ -30,7 +30,8 @@
     poseTimer  : 0,
     opticalTags: {},       // playerId -> { code, slot, topHex, botHex, topName, botName }
     remoteHp   : {},       // playerId -> confirmed HP (0..100) synced across pose + hit_ack
-    lastRttMs  : 0
+    lastRttMs  : 0,
+    earlyHits  : []        // hits arriving during final countdown ms (flushed on GO!)
   };
 
   // ------------------------------------------------------------------ engine + sound
@@ -236,8 +237,20 @@
         if (engine.arTagMode) renderSquadHpStrip();
       },
       onArTag: function(p, from) {
-        if (match.state !== 'playing' || !engine || !engine.player.alive) return;
-        if (p.hitId && match.seenHits.has(p.hitId)) return;
+        if (!engine) return;
+        if (p.hitId && match.seenHits.has(p.hitId)) {
+          // Re-send authoritative ACK on retried AR Tag packets (never double-damage!)
+          if (match.mc && match.mc.sendHitAck) {
+            const widR = S.WEAPON_MAP[p.w] ? p.w : S.DEFAULT_WEAPON;
+            match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, killed: engine.player.hp <= 0, head: !!p.head, w: widR });
+          }
+          return;
+        }
+        if (match.state === 'countdown') {
+          match.earlyHits.push({ kind: 'ar_tag', p: p, from: from });
+          return;
+        }
+        if (match.state !== 'playing' || !engine.player.alive) return;
         if (p.hitId) match.seenHits.add(p.hitId);
         // Victim-authoritative AR Tag damage computed from the shared weapon table (anti-cheat!)
         const wid = S.WEAPON_MAP[p.w] ? p.w : S.DEFAULT_WEAPON;
@@ -280,6 +293,10 @@
             const widR = S.WEAPON_MAP[p.w] ? p.w : (S.WEAPON_MAP[p.weapon] ? p.weapon : S.DEFAULT_WEAPON);
             match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, killed: engine.player.hp <= 0, head: p.headHits > 0, w: widR });
           }
+          return;
+        }
+        if (match.state === 'countdown') {
+          match.earlyHits.push({ kind: 'hit', p: p, from: from });
           return;
         }
         if (p.hitId) match.seenHits.add(p.hitId);
@@ -577,6 +594,7 @@
     match.selfId  = info.selfId || id.id;
     match.lineup  = info.lineup || [];
     match.seenHits = new Set();
+    match.earlyHits = [];
     match.opticalTags = (S.assignOpticalTags ? S.assignOpticalTags(match.lineup) : {});
     match.remoteHp = {};
     match.lastRttMs = 0;
@@ -690,6 +708,17 @@
     match.paused = false;
     engine.setLive(true);
     engine.setInputEnabled(true);
+    // Flush any simultaneous hits that arrived during the final countdown milliseconds!
+    if (match.earlyHits && match.earlyHits.length && match.mc) {
+      const queued = match.earlyHits.splice(0, match.earlyHits.length);
+      queued.forEach(function (ev) {
+        if (ev.kind === 'ar_tag' && match.mc.callbacks && match.mc.callbacks.onArTag) {
+          match.mc.callbacks.onArTag(ev.p, ev.from);
+        } else if (ev.kind === 'hit' && match.mc.callbacks && match.mc.callbacks.onHit) {
+          match.mc.callbacks.onHit(ev.p, ev.from);
+        }
+      });
+    }
     updateHUD();
     requestAnimationFrame(hudLoop);
   }

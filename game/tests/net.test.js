@@ -153,9 +153,9 @@ function makePeers(hub, count, room, prefix) {
     for (let i = 0; i < 9; i++) peers[i].lobby.setReady(true);
     await sleep(1500);
     assert.ok(peers.every((p) => p.lobby.starts.length === 0), 'must not start before all 10 accepted are ready');
-    // 10th accepted readies -> auto start ~0.9s later.
+    // 10th accepted readies -> auto start ~2.8s later + 3.3s countdown.
     peers[9].lobby.setReady(true);
-    await waitFor('10 accepted peers receive onStart', 5000, () => peers.slice(0, 10).every((p) => p.lobby.starts.length === 1));
+    await waitFor('10 accepted peers receive onStart', 8500, () => peers.slice(0, 10).every((p) => p.lobby.starts.length === 1));
     await sleep(300);
     const starts = peers.slice(0, 10).map((p) => p.lobby.starts[0]);
     assert.equal(new Set(starts.map((s) => s.matchId)).size, 1, 'same matchId everywhere');

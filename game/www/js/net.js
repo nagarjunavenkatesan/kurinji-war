@@ -593,8 +593,8 @@
 
   // =========================================================================== Lobby
   const BEAT_MS = 850;
-  const PEER_TIMEOUT_MS = 5200;
-  const ALL_READY_DELAY_MS = 900;
+  const PEER_TIMEOUT_MS = 6500;
+  const ALL_READY_DELAY_MS = 2800; // gives 3rd..10th player time to join before auto-start!
   const MIN_LINEUP = S.MIN_PLAYERS || 2;
   const MAX_LINEUP = S.MAX_PLAYERS || 10;
 
@@ -648,10 +648,11 @@
       this.port = res && res.port ? res.port : 0;
       this._startTimers();
       this._sendBeat();
-      // Beat a few times quickly so peers already in the room see us almost instantly.
+      // Beat quickly across both LAN + multi-broker CloudRelay so players 1..10 see us instantaneously!
       setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 150);
       setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 420);
       setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 820);
+      setTimeout(() => { if (!this.paused && this.room) this._sendBeat(); }, 1400);
       this._changed(true);
       return { ok: true, port: this.port, localIp: (res && res.localIp) ? res.localIp : '' };
     }
@@ -708,12 +709,20 @@
           rec.lastSeen = Date.now();
           const prev = this.peers.get(rec.id);
           this.peers.set(rec.id, rec);
-          if (!prev && !this.paused) this._sendBeat(); // reply quickly so newcomer sees us
+          if (!prev && !this.paused) {
+            this.allReadySince = 0; // Reset auto-start countdown whenever a new friend joins!
+            this._sendBeat(); // reply immediately so newcomer sees us
+          }
           this._changed(false);
         } else if (evt.topic === 'lobby/leave') {
           if (validId(p.id) && this.peers.delete(p.id)) this._changed(false);
         } else if (evt.topic === 'lobby/start') {
           this._acceptStart(p, evt.from);
+        }
+      } else if (evt.type === 'relay_status' && evt.status === 'connected') {
+        if (!this.paused && !this.pendingStart && this.room) {
+          this._sendBeat();
+          setTimeout(() => { if (!this.paused && !this.pendingStart && this.room) this._sendBeat(); }, 250);
         }
       } else if (evt.type === 'peer_join') {
         this.transportPeers.set(evt.id, evt);
@@ -943,14 +952,14 @@
       const schedule = () => {
         entry.timer = setTimeout(() => {
           if (!this._pendingHits.has(hitId)) return;
-          if (entry.tries >= 3) {
+          if (entry.tries >= 4) {
             this._pendingHits.delete(hitId);
             return;
           }
           entry.tries++;
           try { entry.sendFn(); } catch (e) { /* ignore */ }
           schedule();
-        }, 220);
+        }, 180);
         if (entry.timer && typeof entry.timer.unref === 'function') entry.timer.unref();
       };
       this._pendingHits.set(hitId, entry);

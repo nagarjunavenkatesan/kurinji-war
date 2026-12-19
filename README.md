@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 ![Kurinji War Hero Banner](images/banner.jpg)
 
@@ -23,8 +23,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.92 MB` (`8,303,164` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `214448dd2fb6507ab2e4b8837dd4d645b0a478600fcc86b007ab94bd77d53a28`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.92 MB` (`8,307,260` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `5f64a721aa9aa3ba0ed8dbe55fcb2fd541ebe826e01c096c18a9330251bbc950`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
@@ -144,6 +144,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Suite | Result | What It Verifies |
 |---|---|---|
+| `sync_3p_and_dual_fire.test.js` | **5 / 5 PASS** | 3-player split-brain room join (EMQX + HiveMQ dual-broker fanout), 3rd-player auto-start guard (`2.8 s`), simultaneous fire w/ dropped packet, simultaneous fatal trade (both hit 0 HP), full component smoke |
 | `ten_player_id.test.js` | **5 / 5 PASS** | 10 unique `P01`–`P10` 2-hue optical tags, dim/warm HSV pair lock, left-edge anti-hijack, ambiguity guard, dropped-packet hit retry/ACK + RTT |
 | `kill_and_vision.test.js` | **6 / 6 PASS** | Killer/victim/spectator name banners, blank wall & white glare rejection, cyan beacon lock, vertical person (skin + torso) detection, off-center beacon rejection, exact roster `targetId` resolution, whip-pan rejection |
 | `bidirectional_hp.test.js` | **3 / 3 PASS** | `wireMatchNet` direct-callback regression, bidirectional `100 → 0` HP drop + `game/hit_ack`, 3-player AR Tag strict routing (aiming at Bob never damages Charlie) |

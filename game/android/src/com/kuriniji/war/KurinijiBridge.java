@@ -308,8 +308,8 @@ public final class KurinijiBridge {
             cfg.port = 0; // ephemeral UDP port; peers learn it from discovery hellos / nearby beacons
             cfg.discovery = true; // direct multicast + subnet broadcast room discovery (fixes join by pasted code!)
             cfg.heartbeatMs = 1000;
-            cfg.peerTimeoutMs = 6500;
-            cfg.memberTimeoutMs = 20000;
+            cfg.peerTimeoutMs = 10000;
+            cfg.memberTimeoutMs = 30000;
             cfg.syncIntervalMs = 0;
             cfg.ttl = 8;
             MeshNode node = new MeshNode(cfg, new MeshNode.Listener() {

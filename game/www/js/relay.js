@@ -1,18 +1,14 @@
 /*
  * Kuriniji War — relay.js (KWRelay)
- * Zero-dependency MQTT v3.1.1 over TLS WebSocket (wss://) relay client.
+ * Zero-dependency Multi-Broker MQTT v3.1.1 over TLS WebSocket (wss://) relay client.
  *
- * Solves CGNAT / Mobile Data (100.64.x.x - 100.127.x.x / Jio / Airtel 4G/5G)
- * and cross-Wi-Fi multiplayer where LAN UDP multicast/broadcast cannot reach!
+ * Solves BOTH:
+ *   1. CGNAT / Mobile Data (100.64.x.x - 100.127.x.x / Jio / Airtel 4G/5G) & cross-Wi-Fi play
+ *   2. Split-brain broker isolation: connects to ALL configured brokers simultaneously
+ *      (EMQX + HiveMQ) with mid-level deduplication so Phone 1 on EMQX, Phone 2 on HiveMQ,
+ *      and Phone 3..10 on either broker ALL join the exact same room seamlessly!
  *
- *  - Primary broker : wss://broker.emqx.io:8084/mqtt
- *  - Failover broker: wss://broker.hivemq.com:8884/mqtt
- *  - Room topics    : kw2026/v1/r/<roomTag>/b   (broadcast)
- *                     kw2026/v1/r/<roomTag>/d/<peerId>  (direct hit route)
- *  - Nearby topics  : kw2026/v1/n/<geohash5>  (subscribes center + 8 neighbors;
- *                     KWShared.filterNearby trims strictly to 5–50 m!)
- *
- * Pure JS + standard WebSocket — works in Android WebView, browsers, and Node tests.
+ * Pure JS + standard WebSocket — works in Android WebView, iOS WKWebView, Safari PWA & Node.
  */
 (function (root, factory) {
   const api = factory();
@@ -30,6 +26,7 @@
   const CONNECT_TIMEOUT_MS = 5000;
   const NEARBY_STALE_MS = 14000;
   const NEARBY_BEACON_MS = 2000;
+  const DEDUPE_TTL_MS = 15000;
 
   // ------------------------------------------------------------------ UTF-8 helpers
   const enc = (typeof TextEncoder !== 'undefined') ? new TextEncoder() : null;
@@ -68,7 +65,6 @@
   }
 
   // ------------------------------------------------------------------ deterministic room tag
-  /** Fast 64-bit FNV-1a-based room tag so raw room codes are never exposed directly in MQTT topics. */
   function roomTag(room) {
     const s = 'kurinji-war/v1/' + String(room || '').trim().toUpperCase();
     let h1 = 0x811c9dc5;
@@ -83,7 +79,6 @@
     return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
   }
 
-  /** Detect RFC 6598 Carrier-Grade NAT IP (100.64.0.0/10 — typical Jio/Airtel 4G/5G mobile data). */
   function isCgnatIp(ip) {
     if (!ip || typeof ip !== 'string') return false;
     const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -92,7 +87,7 @@
     return a === 100 && b >= 64 && b <= 127;
   }
 
-  // ------------------------------------------------------------------ Geohash-5 (for 4G/5G <=50m nearby discovery)
+  // ------------------------------------------------------------------ Geohash-5
   const GH_CHARS = '0123456789bcdefghjkmnpqrstuvwxyz';
 
   function encodeGeohash(lat, lon, precision) {
@@ -115,10 +110,8 @@
     return hash;
   }
 
-  /** Center geohash5 cell + 8 surrounding cells (~15km x 15km total coverage, zero border blind spots). */
   function geohashNeighbors(lat, lon, precision) {
     precision = precision || 5;
-    // Approx cell size for precision 5 (~0.0439 deg lat x 0.0439 deg lon)
     const dLat = precision === 5 ? 0.044 : 0.011;
     const dLon = precision === 5 ? 0.044 : 0.011;
     const set = new Set();
@@ -200,7 +193,6 @@
   function encodePingReq() { return new Uint8Array([0xc0, 0x00]); }
   function encodeDisconnect() { return new Uint8Array([0xe0, 0x00]); }
 
-  /** Parses zero or more complete MQTT packets from `buf`; returns { packets, rest }. */
   function parsePackets(buf) {
     const packets = [];
     let offset = 0;
@@ -215,7 +207,7 @@
         remLen += (b & 0x7f) * mult;
         if ((b & 0x80) === 0) { completeLen = true; break; }
         mult *= 128;
-        if (mult > 128 * 128 * 128) { return { packets: packets, rest: new Uint8Array(0) }; } // corrupt
+        if (mult > 128 * 128 * 128) { return { packets: packets, rest: new Uint8Array(0) }; }
       }
       if (!completeLen || pos + remLen > buf.length) break;
       const body = buf.subarray(pos, pos + remLen);
@@ -228,7 +220,7 @@
         let pStart = 2 + tLen;
         if (pStart <= body.length) {
           const topic = utf8ToStr(body.subarray(2, 2 + tLen));
-          if (qos > 0) pStart += 2; // skip packetId if broker sends QoS>0
+          if (qos > 0) pStart += 2;
           const payload = pStart <= body.length ? utf8ToStr(body.subarray(pStart)) : '';
           packets.push({ type: 'PUBLISH', topic: topic, payload: payload });
         }
@@ -241,28 +233,34 @@
     return { packets: packets, rest: offset < buf.length ? buf.slice(offset) : new Uint8Array(0) };
   }
 
-  // ------------------------------------------------------------------ CloudRelay
+  // ------------------------------------------------------------------ CloudRelay (Multi-Broker Fanout — ZERO Split-Brain!)
   class CloudRelay {
     constructor(opts) {
       opts = opts || {};
-      this.brokers = opts.brokers || BROKERS;
+      this.brokers = (opts.brokers && opts.brokers.length ? opts.brokers : BROKERS).slice();
       this.WS = opts.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null);
-      this.brokerIdx = 0;
-      this.ws = null;
+      this.slots = this.brokers.map((url, idx) => ({
+        idx: idx,
+        url: url,
+        ws: null,
+        connected: false,
+        connecting: false,
+        rxBuf: new Uint8Array(0),
+        pingTimer: null,
+        connTimer: null,
+        reconnTimer: null,
+        reconnDelay: 1200,
+        lastError: ''
+      }));
       this.connected = false;
       this.connecting = false;
+      this.activeBroker = '';
       this.selfId = '';
       this.room = '';
       this.roomHash = '';
       this.pktId = 1;
-      this.rxBuf = new Uint8Array(0);
       this.subs = new Set();
       this.listeners = new Set();
-      this.pingTimer = null;
-      this.connTimer = null;
-      this.reconnTimer = null;
-      this.reconnDelay = 1200;
-      this.activeBroker = '';
       this.wantOpen = false;
       this.nearbyRunning = false;
       this.nearbyTopics = new Set();
@@ -270,6 +268,9 @@
       this.presence = null;
       this.beaconTimer = null;
       this.lastError = '';
+      this._seen = new Map();
+      this._pruneTimer = setInterval(() => this._pruneSeen(), 5000);
+      if (this._pruneTimer && typeof this._pruneTimer.unref === 'function') this._pruneTimer.unref();
     }
 
     on(cb) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
@@ -277,111 +278,149 @@
       this.listeners.forEach((cb) => { try { cb(evt); } catch (e) {} });
     }
 
+    _markNew(mid) {
+      if (!mid) return true;
+      const now = Date.now();
+      if (this._seen.has(mid)) return false;
+      this._seen.set(mid, now + DEDUPE_TTL_MS);
+      return true;
+    }
+
+    _pruneSeen() {
+      const now = Date.now();
+      this._seen.forEach((exp, k) => { if (exp <= now) this._seen.delete(k); });
+    }
+
+    _refreshAggregateStatus() {
+      const live = this.slots.filter((s) => s.connected);
+      const trying = this.slots.some((s) => s.connecting);
+      const wasConn = this.connected;
+      this.connected = live.length > 0;
+      this.connecting = !this.connected && trying;
+      this.activeBroker = live.length ? live[0].url : '';
+      if (this.connected && !wasConn) {
+        this._emit({ type: 'relay_status', status: 'connected', broker: this.activeBroker, brokerCount: live.length });
+      } else if (!this.connected && wasConn) {
+        this._emit({ type: 'relay_status', status: this.connecting ? 'connecting' : 'disconnected', broker: '' });
+      }
+    }
+
     ensureConnected(selfId) {
       if (selfId) this.selfId = selfId;
       if (!this.WS) { this.lastError = 'WebSocket unavailable'; return false; }
       this.wantOpen = true;
-      if (this.connected || this.connecting) return true;
-      this._connect();
+      // Connect to ALL configured brokers simultaneously so NO player is ever stranded in split-brain!
+      for (let i = 0; i < this.slots.length; i++) {
+        const slot = this.slots[i];
+        if (!slot.connected && !slot.connecting) this._connectSlot(slot);
+      }
+      this._refreshAggregateStatus();
       return true;
     }
 
-    _connect() {
+    _connectSlot(slot) {
       if (!this.wantOpen || !this.WS) return;
-      this._cleanupSocket();
-      const url = this.brokers[this.brokerIdx % this.brokers.length];
-      this.activeBroker = url;
-      this.connecting = true;
-      this.connected = false;
-      this.rxBuf = new Uint8Array(0);
-      this._emit({ type: 'relay_status', status: 'connecting', broker: url });
+      this._cleanupSlot(slot);
+      slot.connecting = true;
+      slot.connected = false;
+      slot.rxBuf = new Uint8Array(0);
+      this._refreshAggregateStatus();
 
       let ws;
       try {
-        ws = new this.WS(url, ['mqtt']);
+        ws = new this.WS(slot.url, ['mqtt']);
         ws.binaryType = 'arraybuffer';
       } catch (e) {
-        this.lastError = String(e);
-        this._scheduleReconnect(true);
+        slot.lastError = String(e);
+        this.lastError = slot.lastError;
+        this._scheduleReconnect(slot);
         return;
       }
-      this.ws = ws;
+      slot.ws = ws;
 
-      this.connTimer = setTimeout(() => {
-        if (!this.connected && this.ws === ws) {
-          this.lastError = 'timeout';
+      slot.connTimer = setTimeout(() => {
+        if (!slot.connected && slot.ws === ws) {
+          slot.lastError = 'timeout';
           try { ws.close(); } catch (e) {}
-          this._scheduleReconnect(true);
+          this._scheduleReconnect(slot);
         }
       }, CONNECT_TIMEOUT_MS);
+      if (slot.connTimer && typeof slot.connTimer.unref === 'function') slot.connTimer.unref();
 
       ws.onopen = () => {
-        if (this.ws !== ws) return;
-        const cid = 'kw_' + (this.selfId || 'anon').slice(0, 12) + '_' + Math.random().toString(16).slice(2, 7);
-        this._sendRaw(encodeConnect(cid, 30));
+        if (slot.ws !== ws) return;
+        const cid = 'kw_' + (this.selfId || 'anon').slice(0, 10) + '_' + slot.idx + '_' + Math.random().toString(16).slice(2, 6);
+        this._sendRawSlot(slot, encodeConnect(cid, 30));
       };
 
       ws.onmessage = (ev) => {
-        if (this.ws !== ws || !ev || !ev.data) return;
+        if (slot.ws !== ws || !ev || !ev.data) return;
         const chunk = ev.data instanceof ArrayBuffer ? new Uint8Array(ev.data)
           : (ev.data instanceof Uint8Array ? ev.data : null);
         if (!chunk) return;
-        this.rxBuf = this.rxBuf.length ? concatBytes([this.rxBuf, chunk]) : chunk;
-        const parsed = parsePackets(this.rxBuf);
-        this.rxBuf = parsed.rest;
-        for (let i = 0; i < parsed.packets.length; i++) this._onPacket(parsed.packets[i]);
+        slot.rxBuf = slot.rxBuf.length ? concatBytes([slot.rxBuf, chunk]) : chunk;
+        const parsed = parsePackets(slot.rxBuf);
+        slot.rxBuf = parsed.rest;
+        for (let i = 0; i < parsed.packets.length; i++) this._onPacket(slot, parsed.packets[i]);
       };
 
       ws.onerror = () => {
-        if (this.ws !== ws) return;
-        this.lastError = 'socket_error';
+        if (slot.ws !== ws) return;
+        slot.lastError = 'socket_error';
       };
 
       ws.onclose = () => {
-        if (this.ws !== ws) return;
-        const wasConn = this.connected;
-        this.connected = false;
-        this.connecting = false;
-        if (this.connTimer) { clearTimeout(this.connTimer); this.connTimer = null; }
-        if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
-        this._emit({ type: 'relay_status', status: 'disconnected', broker: url });
-        if (this.wantOpen) this._scheduleReconnect(!wasConn);
+        if (slot.ws !== ws) return;
+        slot.connected = false;
+        slot.connecting = false;
+        if (slot.connTimer) { clearTimeout(slot.connTimer); slot.connTimer = null; }
+        if (slot.pingTimer) { clearInterval(slot.pingTimer); slot.pingTimer = null; }
+        this._refreshAggregateStatus();
+        if (this.wantOpen) this._scheduleReconnect(slot);
       };
     }
 
-    _scheduleReconnect(switchBroker) {
-      if (this.reconnTimer) clearTimeout(this.reconnTimer);
-      if (switchBroker) this.brokerIdx = (this.brokerIdx + 1) % this.brokers.length;
-      const delay = this.reconnDelay;
-      this.reconnDelay = Math.min(5000, Math.round(this.reconnDelay * 1.45));
-      this.connecting = false;
-      this.connected = false;
-      this.reconnTimer = setTimeout(() => {
-        this.reconnTimer = null;
-        if (this.wantOpen && !this.connected && !this.connecting) this._connect();
+    _scheduleReconnect(slot) {
+      if (slot.reconnTimer) clearTimeout(slot.reconnTimer);
+      const delay = slot.reconnDelay;
+      slot.reconnDelay = Math.min(5000, Math.round(slot.reconnDelay * 1.45));
+      slot.connecting = false;
+      slot.connected = false;
+      this._refreshAggregateStatus();
+      slot.reconnTimer = setTimeout(() => {
+        slot.reconnTimer = null;
+        if (this.wantOpen && !slot.connected && !slot.connecting) this._connectSlot(slot);
       }, delay);
+      if (slot.reconnTimer && typeof slot.reconnTimer.unref === 'function') slot.reconnTimer.unref();
     }
 
-    _cleanupSocket() {
-      if (this.connTimer) { clearTimeout(this.connTimer); this.connTimer = null; }
-      if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
-      const old = this.ws;
-      this.ws = null;
+    _cleanupSlot(slot) {
+      if (slot.connTimer) { clearTimeout(slot.connTimer); slot.connTimer = null; }
+      if (slot.pingTimer) { clearInterval(slot.pingTimer); slot.pingTimer = null; }
+      const old = slot.ws;
+      slot.ws = null;
       if (old) {
         try { old.onopen = old.onmessage = old.onerror = old.onclose = null; old.close(); } catch (e) {}
       }
     }
 
-    _sendRaw(bytes) {
-      if (!this.ws || this.ws.readyState !== 1) return false;
+    _sendRawSlot(slot, bytes) {
+      if (!slot.ws || slot.ws.readyState !== 1) return false;
       try {
-        // Send exact ArrayBuffer slice for maximum Android WebView & broker compatibility.
         const buf = (bytes.buffer && (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength))
           ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
           : bytes;
-        this.ws.send(buf);
+        slot.ws.send(buf);
         return true;
       } catch (e) { return false; }
+    }
+
+    _sendRawAll(bytes) {
+      let ok = false;
+      for (let i = 0; i < this.slots.length; i++) {
+        if (this.slots[i].connected && this._sendRawSlot(this.slots[i], bytes)) ok = true;
+      }
+      return ok;
     }
 
     _nextPktId() {
@@ -389,23 +428,29 @@
       return this.pktId;
     }
 
-    _onPacket(pkt) {
+    _onPacket(slot, pkt) {
       if (pkt.type === 'CONNACK') {
-        if (this.connTimer) { clearTimeout(this.connTimer); this.connTimer = null; }
+        if (slot.connTimer) { clearTimeout(slot.connTimer); slot.connTimer = null; }
         if (pkt.rc !== 0) {
-          this.lastError = 'connack_' + pkt.rc;
-          this._scheduleReconnect(true);
+          slot.lastError = 'connack_' + pkt.rc;
+          this._scheduleReconnect(slot);
           return;
         }
-        this.connected = true;
-        this.connecting = false;
-        this.reconnDelay = 1200;
-        this.lastError = '';
-        if (this.pingTimer) clearInterval(this.pingTimer);
-        this.pingTimer = setInterval(() => { if (this.connected) this._sendRaw(encodePingReq()); }, PING_MS);
-        // Re-subscribe all active topics cleanly!
-        this.subs.forEach((topic) => { this._sendRaw(encodeSubscribe(this._nextPktId(), topic)); });
-        this._emit({ type: 'relay_status', status: 'connected', broker: this.activeBroker });
+        slot.connected = true;
+        slot.connecting = false;
+        slot.reconnDelay = 1200;
+        slot.lastError = '';
+        if (slot.pingTimer) clearInterval(slot.pingTimer);
+        slot.pingTimer = setInterval(() => { if (slot.connected) this._sendRawSlot(slot, encodePingReq()); }, PING_MS);
+        if (slot.pingTimer && typeof slot.pingTimer.unref === 'function') slot.pingTimer.unref();
+        // Subscribe ALL active topics cleanly on this broker!
+        this.subs.forEach((topic) => { this._sendRawSlot(slot, encodeSubscribe(this._nextPktId(), topic)); });
+        const prevConn = this.connected;
+        this._refreshAggregateStatus();
+        // Even if another broker was already up, notify lobby so it re-beats immediately on newly joined broker!
+        if (prevConn) {
+          this._emit({ type: 'relay_status', status: 'connected', broker: slot.url, brokerCount: this.slots.filter((s) => s.connected).length });
+        }
         if (this.nearbyRunning && this.presence) this.publishNearbyNow();
         return;
       }
@@ -416,7 +461,8 @@
         if (pkt.topic.indexOf(TOPIC_ROOT + '/n/') === 0) {
           this._handleNearbyMsg(msg);
         } else if (this.roomHash && pkt.topic.indexOf(TOPIC_ROOT + '/r/' + this.roomHash + '/') === 0) {
-          if (msg.f === this.selfId) return; // ignore our own echo
+          if (msg.f === this.selfId) return;
+          if (!this._markNew(msg.id || '')) return; // Dedupe identical frame arriving from BOTH brokers!
           if (pkt.topic.endsWith('/b')) {
             this._emit({ type: 'data', topic: msg.t, payload: msg.p, from: msg.f, hops: 1, mid: msg.id || '', via: 'cloud' });
           } else if (pkt.topic.endsWith('/d/' + this.selfId)) {
@@ -429,13 +475,15 @@
     _subscribe(topic) {
       if (this.subs.has(topic)) return;
       this.subs.add(topic);
-      if (this.connected) this._sendRaw(encodeSubscribe(this._nextPktId(), topic));
+      const pkt = encodeSubscribe(this._nextPktId(), topic);
+      this._sendRawAll(pkt);
     }
 
     _unsubscribe(topic) {
       if (!this.subs.has(topic)) return;
       this.subs.delete(topic);
-      if (this.connected) this._sendRaw(encodeUnsubscribe(this._nextPktId(), topic));
+      const pkt = encodeUnsubscribe(this._nextPktId(), topic);
+      this._sendRawAll(pkt);
     }
 
     // ---- Room messaging
@@ -461,16 +509,16 @@
     broadcast(topic, payload, mid) {
       if (!this.connected || !this.roomHash) return false;
       const env = { id: mid || '', f: this.selfId, t: topic, p: payload, ts: Date.now() };
-      return this._sendRaw(encodePublish(TOPIC_ROOT + '/r/' + this.roomHash + '/b', JSON.stringify(env)));
+      return this._sendRawAll(encodePublish(TOPIC_ROOT + '/r/' + this.roomHash + '/b', JSON.stringify(env)));
     }
 
     sendTo(dstId, topic, payload, mid) {
       if (!this.connected || !this.roomHash || !dstId) return false;
       const env = { id: mid || '', f: this.selfId, t: topic, p: payload, ts: Date.now() };
-      return this._sendRaw(encodePublish(TOPIC_ROOT + '/r/' + this.roomHash + '/d/' + dstId, JSON.stringify(env)));
+      return this._sendRawAll(encodePublish(TOPIC_ROOT + '/r/' + this.roomHash + '/d/' + dstId, JSON.stringify(env)));
     }
 
-    // ---- 4G/5G Nearby User Search (geohash-5 + 8 neighbors -> exact <=50m filter in KWShared)
+    // ---- 4G/5G Nearby User Search
     startNearby(selfId) {
       this.selfId = selfId || this.selfId;
       this.nearbyRunning = true;
@@ -479,6 +527,7 @@
       this.beaconTimer = setInterval(() => {
         if (this.nearbyRunning && this.connected && this.presence) this.publishNearbyNow();
       }, NEARBY_BEACON_MS);
+      if (this.beaconTimer && typeof this.beaconTimer.unref === 'function') this.beaconTimer.unref();
     }
 
     stopNearby() {
@@ -525,7 +574,7 @@
         via: 'cloud',
         ts: Date.now()
       };
-      return this._sendRaw(encodePublish(TOPIC_ROOT + '/n/' + gh, JSON.stringify(msg)));
+      return this._sendRawAll(encodePublish(TOPIC_ROOT + '/n/' + gh, JSON.stringify(msg)));
     }
 
     _handleNearbyMsg(msg) {
@@ -561,11 +610,18 @@
       this.wantOpen = false;
       this.leaveRoom();
       this.stopNearby();
-      if (this.reconnTimer) { clearTimeout(this.reconnTimer); this.reconnTimer = null; }
-      if (this.connected) this._sendRaw(encodeDisconnect());
-      this._cleanupSocket();
+      if (this._pruneTimer) { clearInterval(this._pruneTimer); this._pruneTimer = null; }
+      for (let i = 0; i < this.slots.length; i++) {
+        const s = this.slots[i];
+        if (s.reconnTimer) { clearTimeout(s.reconnTimer); s.reconnTimer = null; }
+        if (s.connected) this._sendRawSlot(s, encodeDisconnect());
+        this._cleanupSlot(s);
+        s.connected = false;
+        s.connecting = false;
+      }
       this.connected = false;
       this.connecting = false;
+      this.activeBroker = '';
       this.listeners.clear();
     }
   }
