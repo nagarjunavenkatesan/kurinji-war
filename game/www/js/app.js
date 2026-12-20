@@ -230,8 +230,8 @@
           engine.showHitMarker(!!p.head, !!p.killed);
           if (root.KWHud && root.KWHud.showDamagePopup) root.KWHud.showDamagePopup(p.dmg, !!p.head, !!p.killed);
           if (sound) sound.hit(!!p.head);
-          if (root.KWHud && !p.killed && engine.arTagMode) {
-            const code = tag ? (tag.code + ' ') : '';
+          if (root.KWHud && !p.killed) {
+            const code = (engine.arTagMode && tag) ? (tag.code + ' ') : '';
             root.KWHud.showKillPill('HIT ' + code + vn + ' (-' + p.dmg + ' · ' + newHp + ' HP)', !!p.head);
           }
         }
@@ -1248,12 +1248,28 @@
     const lookZone = $('touch-look');
     if (lookZone) engine.attachTouchLook(lookZone);
 
-    // fire button
+    // fire button (strict per-click release guards — NEVER sticks on!)
     const fireBtn = $('btn-touch-fire');
     if (fireBtn) {
-      fireBtn.addEventListener('pointerdown', function(){ engine.setFireHeld(true); }, { passive: true });
-      fireBtn.addEventListener('pointerup',   function(){ engine.setFireHeld(false); }, { passive: true });
-      fireBtn.addEventListener('pointercancel',function(){ engine.setFireHeld(false); }, { passive: true });
+      let firePid = null;
+      const startFire = function(e){
+        if (firePid !== null) return;
+        firePid = e.pointerId;
+        try { fireBtn.setPointerCapture(e.pointerId); } catch(err){}
+        engine.setFireHeld(true);
+      };
+      const stopFire = function(e){
+        if (e && firePid !== null && e.pointerId != null && e.pointerId !== firePid) return;
+        firePid = null;
+        engine.setFireHeld(false);
+      };
+      fireBtn.addEventListener('pointerdown', startFire, { passive: true });
+      fireBtn.addEventListener('pointerup', stopFire, { passive: true });
+      fireBtn.addEventListener('pointercancel', stopFire, { passive: true });
+      fireBtn.addEventListener('pointerleave', stopFire, { passive: true });
+      fireBtn.addEventListener('lostpointercapture', stopFire, { passive: true });
+      window.addEventListener('blur', function(){ firePid = null; if (engine) engine.setFireHeld(false); });
+      document.addEventListener('visibilitychange', function(){ if (document.hidden) { firePid = null; if (engine) engine.setFireHeld(false); } });
     }
 
     // ADS / Scope button (left side)
@@ -1315,6 +1331,8 @@
   KWUI.hooks.onWeaponChange   = function(id){ if (engine) engine.selectWeapon(id); };
   KWUI.hooks.setSens          = function(v){ if (engine) engine.setSensitivity(v); };
   KWUI.hooks.getEngineSens    = function(){ return engine ? engine.sens : 1.0; };
+  KWUI.hooks.setGraphicsPreset = function(p){ return (engine && engine.setGraphicsPreset) ? engine.setGraphicsPreset(p) : p; };
+  KWUI.hooks.getGraphicsPreset = function(){ return (engine && engine.graphicsPreset) ? engine.graphicsPreset : 'auto'; };
 
   // expose helpers for buttons
   root.KWApp = {

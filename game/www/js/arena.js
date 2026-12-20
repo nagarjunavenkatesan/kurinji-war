@@ -69,13 +69,32 @@
   }
 
   function skyTexture() {
-    return canvasTex(16, 256, function (g, w, h) {
+    // Rich golden-hour cyber-horizon sky dome (stars + twilight blue + warm glowing horizon)
+    return canvasTex(512, 256, function (g, w, h) {
       const gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, '#0b1019');
-      gr.addColorStop(0.45, '#1a1e2a');
-      gr.addColorStop(0.72, '#3a2d27');
-      gr.addColorStop(1, '#18120f');
+      gr.addColorStop(0.0, '#070f24');
+      gr.addColorStop(0.28, '#102447');
+      gr.addColorStop(0.50, '#1e436d');
+      gr.addColorStop(0.64, '#5a4d6d');
+      gr.addColorStop(0.74, '#b86843');
+      gr.addColorStop(0.80, '#f2a154');
+      gr.addColorStop(0.86, '#3a2b28');
+      gr.addColorStop(1.0, '#141118');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      // Soft glowing sun disc near horizon
+      const sunGr = g.createRadialGradient(w * 0.62, h * 0.76, 4, w * 0.62, h * 0.76, 90);
+      sunGr.addColorStop(0, 'rgba(255,245,205,0.95)');
+      sunGr.addColorStop(0.25, 'rgba(255,190,105,0.45)');
+      sunGr.addColorStop(1, 'rgba(255,140,60,0)');
+      g.fillStyle = sunGr; g.fillRect(0, 0, w, h);
+      // Crisp upper twilight stars
+      for (let i = 0; i < 120; i++) {
+        const sx = Math.random() * w;
+        const sy = Math.random() * (h * 0.48);
+        const sr = 0.6 + Math.random() * 1.4;
+        g.fillStyle = 'rgba(235,245,255,' + (0.35 + Math.random() * 0.65) + ')';
+        g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.fill();
+      }
     });
   }
 
@@ -235,16 +254,17 @@
     scene.add(worldGroup);
 
     const skyTex = skyTexture();
-    const skyFog = new THREE.Fog(0x1b1714, 42, 96);
+    const skyFog = new THREE.Fog(0x212c42, 48, 118);
     worldGroup.userData.sky = skyTex;
     worldGroup.userData.fog = skyFog;
 
     scene.background = skyTex;
     scene.fog = skyFog;
 
-    const floorMat = std(0xffffff, { map: floorTexture(), roughness: 0.92, metalness: 0.08 });
+    const floorMat = std(0xffffff, { map: floorTexture(), roughness: 0.78, metalness: 0.16 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(61, 61), floorMat);
     floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
     floor.name = 'floor';
     worldGroup.add(floor); worldMeshes.push(floor);
 
@@ -282,6 +302,8 @@
       else m = coreMat;
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(b.x, b.h / 2, b.z);
+      mesh.castShadow = (b.type !== 'wall');
+      mesh.receiveShadow = true;
       mesh.userData.kind = b.type;
       worldGroup.add(mesh); worldMeshes.push(mesh);
       colliders.push({
@@ -337,11 +359,14 @@
     trimmed.forEach(function (t) {
       bx(worldGroup, t[2], t[3], t[4], trimAmber, t[0], 5.35, t[1]);
     });
-    // corner pylons
+    // corner floodlight pylons (richer arena silhouette + bright stadium beacons)
     [[-29.3, -29.3], [29.3, -29.3], [-29.3, 29.3], [29.3, 29.3]].forEach(function (p) {
       bx(worldGroup, 0.9, 5.6, 0.9, darkMat, p[0], 2.8, p[1]);
       bx(worldGroup, 0.22, 3.8, 0.22, trimBlue, p[0] - Math.sign(p[0]) * 0.5, 3.2, p[1]);
       bx(worldGroup, 0.22, 3.8, 0.22, trimBlue, p[0], 3.2, p[1] - Math.sign(p[1]) * 0.5);
+      // Tall stadium floodlight tower + glowing luminaire head
+      bx(worldGroup, 0.35, 6.4, 0.35, darkMat, p[0], 8.6, p[1]);
+      bx(worldGroup, 2.2, 0.48, 0.55, glowMat(0xfff1d4, 0.92), p[0] - Math.sign(p[0]) * 0.8, 11.7, p[1] - Math.sign(p[1]) * 0.8, 0, Math.atan2(-p[0], -p[1]), 0);
     });
 
     // rust-orange/amber painted lane lines and centre rings (flat additive planes)
@@ -371,17 +396,30 @@
     const s4 = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), signMatA);
     s4.position.set(29.93, 3.1, 0); s4.rotation.y = -Math.PI / 2; worldGroup.add(s4);
 
-    // lights: hemisphere + warm key light + three accent point lights
-    scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x33241a, 0.95));
-    const sun = new THREE.DirectionalLight(0xffe0bd, 1.35);
-    sun.position.set(16, 30, 12);
+    // lights: crisp bright twilight 3-point lighting + shadow-capable sun + stadium accents
+    scene.add(new THREE.HemisphereLight(0xd4e8ff, 0x3b3340, 1.28));
+    const sun = new THREE.DirectionalLight(0xffe6c4, 1.75);
+    sun.position.set(18, 34, 14);
+    sun.castShadow = false; // enabled dynamically by setGraphicsPreset('high' | 'ultra')
+    if (sun.shadow) {
+      sun.shadow.camera.near = 2;
+      sun.shadow.camera.far = 95;
+      sun.shadow.camera.left = -36;
+      sun.shadow.camera.right = 36;
+      sun.shadow.camera.top = 36;
+      sun.shadow.camera.bottom = -36;
+      sun.shadow.bias = -0.0005;
+    }
     scene.add(sun);
-    const coreLight = new THREE.PointLight(0xffb347, 55, 30, 2);
-    coreLight.position.set(0, 5.2, 0); scene.add(coreLight);
-    const northLight = new THREE.PointLight(0x6fd6ff, 34, 26, 2);
-    northLight.position.set(-18, 5.0, -22); scene.add(northLight);
-    const southLight = new THREE.PointLight(0xff9a4a, 34, 26, 2);
-    southLight.position.set(18, 5.0, 22); scene.add(southLight);
+    const rimFill = new THREE.DirectionalLight(0x7fd8ff, 0.68);
+    rimFill.position.set(-18, 16, -20);
+    scene.add(rimFill);
+    const coreLight = new THREE.PointLight(0xffb347, 68, 36, 2);
+    coreLight.position.set(0, 5.4, 0); scene.add(coreLight);
+    const northLight = new THREE.PointLight(0x4fd8ff, 44, 30, 2);
+    northLight.position.set(-18, 5.5, -22); scene.add(northLight);
+    const southLight = new THREE.PointLight(0xff9a4a, 44, 30, 2);
+    southLight.position.set(18, 5.5, 22); scene.add(southLight);
 
     // floating dust motes for depth/atmosphere
     const dustCount = 260;
@@ -394,14 +432,14 @@
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-      color: 0xffcf99, size: 0.07, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+      color: 0xffcf99, size: 0.08, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
     }));
     dust.name = 'dust';
     worldGroup.add(dust);
 
     return {
       worldGroup: worldGroup, worldMeshes: worldMeshes, colliders: colliders, boxes: allBoxes,
-      dust: dust, coreLight: coreLight, trim: { amber: trimAmber, blue: trimBlue }
+      dust: dust, coreLight: coreLight, sun: sun, trim: { amber: trimAmber, blue: trimBlue }
     };
   }
 

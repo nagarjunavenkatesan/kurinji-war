@@ -789,6 +789,8 @@ tr.self-row td { color: var(--cyan); font-weight: 700; }
 }
 
 /* ---- Vertical Side Gauges (Left: HP, Right: Ammo & Heat) ---- */
+.hp-bar-fill { transition: width 0.14s ease-out, background-color 0.15s ease; }
+.hud-hp-side .tick { transition: background-color 0.12s ease, opacity 0.12s ease; }
 .hud-side-gauge {
   position: fixed; top: 44%; transform: translateY(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -1365,7 +1367,9 @@ body.joy-hidden .touch-scope-left {
   .logo-img { width: 38px; height: 38px; }
   .logo-title { font-size: 16px; }
   .nearby-list { max-height: 70px; }
-  .hud-side-gauge { top: 44%; transform: translateY(-50%) scale(0.84); }
+  .hp-bar-fill { transition: width 0.14s ease-out, background-color 0.15s ease; }
+.hud-hp-side .tick { transition: background-color 0.12s ease, opacity 0.12s ease; }
+.hud-side-gauge { top: 44%; transform: translateY(-50%) scale(0.84); }
   .hud-wepbar { bottom: max(env(safe-area-inset-bottom, 0px), 6px); padding: 3px 5px; gap: 4px; }
   .wep-btn { min-width: 40px; height: 28px; font-size: 8px; padding: 0 6px; }
   .fire-btn-large { width: 76px; height: 76px; }
@@ -1396,7 +1400,9 @@ body.joy-hidden .touch-scope-left {
   .arm-card-img { height: 60px; }
 }
 @media (max-height: 365px) and (orientation: landscape) {
-  .hud-side-gauge { transform: translateY(-50%) scale(0.74); }
+  .hp-bar-fill { transition: width 0.14s ease-out, background-color 0.15s ease; }
+.hud-hp-side .tick { transition: background-color 0.12s ease, opacity 0.12s ease; }
+.hud-side-gauge { transform: translateY(-50%) scale(0.74); }
   .hud-wepbar { transform: translateX(-50%) scale(0.90); transform-origin: center bottom; }
   .fire-btn-large { width: 68px; height: 68px; }
   .action-btn-round { width: 42px; height: 42px; }

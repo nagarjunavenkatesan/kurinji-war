@@ -440,10 +440,15 @@
     if (!el) return;
     const info = state.transport ? state.transport.getDeviceInfo() : {};
     const muted = !!sound && !!sound.muted;
+    const curGfx = (hooks.getGraphicsPreset ? hooks.getGraphicsPreset() : (function(){ try { return localStorage.getItem('kw_graphics') || 'auto'; } catch(e) { return 'auto'; } })());
     el.innerHTML = '<label class="row-setting"><span>Sound</span>'
       + '<button class="btn-sm" onclick="KWUI.toggleMute()">' + (muted?'Unmute':'Mute') + '</button></label>'
       + '<label class="row-setting"><span>Sensitivity</span>'
       + '<input type="range" id="sens-slider" min="0.3" max="2.5" step="0.05" value="1.0" oninput="KWUI.onSensChange(this.value)"></label>'
+      + '<label class="row-setting"><span>Graphics</span>'
+      + '<select id="gfx-preset" class="btn-sm" onchange="KWUI.onGraphicsChange(this.value)">'
+      + ['auto','low','medium','high','ultra'].map(function(k){ return '<option value="'+k+'"'+(k===curGfx?' selected':'')+'>'+k.toUpperCase()+'</option>'; }).join('')
+      + '</select></label>'
       + '<div class="dim small">Platform: ' + esc(info.platform||'browser') + ' v' + esc(info.app||S.APP_VERSION) + '</div>';
     // apply current sens from engine if available
     if (hooks.getEngineSens) {
@@ -820,6 +825,12 @@
     if (hooks.setSens) hooks.setSens(parseFloat(v));
   }
 
+  function onGraphicsChange(preset) {
+    try { localStorage.setItem('kw_graphics', preset); } catch (e) {}
+    const eff = hooks.setGraphicsPreset ? hooks.setGraphicsPreset(preset) : preset;
+    showToast('Graphics: ' + String(preset).toUpperCase() + (preset === 'auto' ? (' (' + String(eff).toUpperCase() + ')') : ''), 1400);
+  }
+
   // ------------------------------------------------------------------ handleBack helpers
   function handleBack() {
     if (state.openModal)        { closeModal(); return true; }
@@ -833,7 +844,9 @@
     onTransportEvent: null,
     onWeaponChange  : null,
     setSens         : null,
-    getEngineSens   : null
+    getEngineSens   : null,
+    setGraphicsPreset: null,
+    getGraphicsPreset: null
   };
 
   // ------------------------------------------------------------------ boot
@@ -888,6 +901,7 @@
     // settings
     toggleMute  : toggleMute,
     onSensChange: onSensChange,
+    onGraphicsChange: onGraphicsChange,
     // sound accessor (set by app.js)
     setSound    : function(s){ sound = s; },
     getTransport: function(){ return state.transport || initTransport(); }

@@ -44,36 +44,69 @@
     this.bots = [];
     this.lineup = [];
 
-    // ---- renderer / device profile
+    // ---- renderer / device profile (safe 3-tier fallback for low-end / older phones!)
     let lite = !!opts.lite;
     let rendererName = '';
     try {
       const tc = document.createElement('canvas');
-      const tg = tc.getContext('webgl2') || tc.getContext('webgl');
+      const tg = tc.getContext('webgl2') || tc.getContext('webgl') || tc.getContext('experimental-webgl');
       if (tg) {
         const ext = tg.getExtension('WEBGL_debug_renderer_info');
         rendererName = ext ? String(tg.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
         const lose = tg.getExtension('WEBGL_lose_context');
         if (lose) lose.loseContext();
+      } else {
+        lite = true;
       }
-    } catch (e) { /* ignore */ }
-    if (/swiftshader|llvmpipe|software|basic render/i.test(rendererName)) lite = true;
+    } catch (e) { lite = true; }
+    if (/swiftshader|llvmpipe|software|basic render|mali-4|adreno 3|powervr sgx/i.test(rendererName)) lite = true;
     this.lowPower = lite;
     this.lite = lite;
     this.mode = 'virtual'; // 'virtual' | 'ar'
+    this.graphicsPreset = 'auto';
+    try { this.graphicsPreset = localStorage.getItem('kw_graphics') || 'auto'; } catch (e) {}
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: canvas, antialias: !lite, powerPreference: 'high-performance',
-      alpha: true, stencil: false, depth: true, preserveDrawingBuffer: false
-    });
+    let renderer = null;
+    const tries = lite
+      ? [
+          { canvas: canvas, antialias: false, powerPreference: 'low-power', alpha: true, stencil: false, depth: true, preserveDrawingBuffer: false, precision: 'mediump' },
+          { canvas: canvas, antialias: false, alpha: true, depth: true }
+        ]
+      : [
+          { canvas: canvas, antialias: true, powerPreference: 'high-performance', alpha: true, stencil: false, depth: true, preserveDrawingBuffer: false },
+          { canvas: canvas, antialias: false, powerPreference: 'default', alpha: true, stencil: false, depth: true, preserveDrawingBuffer: false, precision: 'mediump' },
+          { canvas: canvas, antialias: false, alpha: true, depth: true }
+        ];
+    for (let i = 0; i < tries.length && !renderer; i++) {
+      try { renderer = new THREE.WebGLRenderer(tries[i]); } catch (e) { renderer = null; }
+    }
+    if (!renderer) {
+      throw new Error('WebGL graphics not supported on this device');
+    }
+    this.renderer = renderer;
     this.renderer.setClearColor(0x0b1019, 1);
     this.renderer.autoClear = false;
+    if (this.renderer.shadowMap) {
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     if ('outputColorSpace' in this.renderer) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    if ('toneMapping' in this.renderer) { this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.08; }
+    if ('toneMapping' in this.renderer) { this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18; }
     const dpr = window.devicePixelRatio || 1;
-    this.maxPR = lite ? 0.72 : Math.min(dpr, 1.5);
-    this.pr = lite ? 0.62 : Math.min(dpr, 1.35);
+    this.maxPR = lite ? 0.85 : Math.min(dpr, 1.85);
+    this.pr = lite ? 0.72 : Math.min(dpr, 1.5);
     this.renderer.setPixelRatio(this.pr);
+
+    // Recover gracefully if Android reclaims WebGL context while switching apps
+    const selfCtx = this;
+    canvas.addEventListener('webglcontextlost', function (ev) {
+      ev.preventDefault();
+      selfCtx._ctxLost = true;
+    }, false);
+    canvas.addEventListener('webglcontextrestored', function () {
+      selfCtx._ctxLost = false;
+      selfCtx.resize();
+    }, false);
 
     // ---- world
     this.scene = new THREE.Scene();
@@ -84,6 +117,7 @@
     this.worldData = world;
     this.worldMeshes = world.worldMeshes;
     this.colliders = world.colliders;
+    this.setGraphicsPreset(this.graphicsPreset);
     this.effectGroup = new THREE.Group();
     this.effectGroup.name = 'fx';
     this.scene.add(this.effectGroup);
@@ -535,10 +569,13 @@
     this.adsT = damp(this.adsT, wantAds ? 1 : 0, 15, dt);
     if (this.moveAmt > 0.95 && sprint) { this.ads = false; }
 
-    // firing
+    // firing (1 tap = 1 crisp shot step; holding auto weapons fires at weapon RPM)
     if (this.inputEnabled) {
       if (wdef.auto) {
-        if (this.fireHeld) this.tryFire(now);
+        if (this.fireHeld || this.firePressed) {
+          this.tryFire(now);
+          if (!this.fireHeld) this.firePressed = false;
+        }
       } else if (this.firePressed) {
         this.tryFire(now);
         this.firePressed = false;
@@ -695,7 +732,46 @@
     }
   };
 
+  KwEngine.prototype.setGraphicsPreset = function (preset) {
+    const allowed = { auto: 1, low: 1, medium: 1, high: 1, ultra: 1 };
+    const p = allowed[preset] ? preset : 'auto';
+    this.graphicsPreset = p;
+    try { localStorage.setItem('kw_graphics', p); } catch (e) {}
+    const eff = p === 'auto' ? (this.lite ? 'low' : 'high') : p;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    const cfg = {
+      low:    { pr: 0.75, maxPR: 0.85, shadows: false, dust: false, exposure: 1.15, shadowSize: 512 },
+      medium: { pr: Math.min(dpr, 1.2), maxPR: Math.min(dpr, 1.3), shadows: false, dust: true, exposure: 1.18, shadowSize: 1024 },
+      high:   { pr: Math.min(dpr, 1.6), maxPR: Math.min(dpr, 1.75), shadows: !this.lite, dust: true, exposure: 1.22, shadowSize: 1024 },
+      ultra:  { pr: Math.min(dpr, 2.0), maxPR: Math.min(dpr, 2.0), shadows: !this.lite, dust: true, exposure: 1.26, shadowSize: 2048 }
+    }[eff] || { pr: 1.0, maxPR: 1.2, shadows: false, dust: true, exposure: 1.18, shadowSize: 1024 };
+
+    this.maxPR = cfg.maxPR;
+    this.pr = cfg.pr;
+    if (this.renderer) {
+      this.renderer.setPixelRatio(this.pr);
+      if ('toneMappingExposure' in this.renderer) this.renderer.toneMappingExposure = cfg.exposure;
+      if (this.renderer.shadowMap) {
+        this.renderer.shadowMap.enabled = !!cfg.shadows;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
+    if (this.worldData) {
+      if (this.worldData.dust) this.worldData.dust.visible = !!cfg.dust;
+      if (this.worldData.sun) {
+        this.worldData.sun.castShadow = !!cfg.shadows;
+        if (cfg.shadows && this.worldData.sun.shadow) {
+          this.worldData.sun.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+          if (this.worldData.sun.shadow.map) { this.worldData.sun.shadow.map.dispose(); this.worldData.sun.shadow.map = null; }
+        }
+      }
+    }
+    if (this.canvas && this.canvas.width && this.resize) this.resize();
+    return eff;
+  };
+
   KwEngine.prototype._render = function () {
+    if (this._ctxLost) return;
     const r = this.renderer;
     r.clear();
     r.render(this.scene, this.camera);
