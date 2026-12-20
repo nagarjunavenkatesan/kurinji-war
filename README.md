@@ -6,13 +6,13 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android or iPhone — no extra hardware, no central server required.**
 
-[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.95%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.95%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.apk)
 [![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.48%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Dual--Broker%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2025%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
-### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.95 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+### [⬇ Direct Download Android APK — Kurinji-War.apk (7.95 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.apk)
 ### [⬇ Direct Download iPhone IPA — KurinijiWar-iOS-1.0.0.ipa (1.48 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 
 </div>
@@ -21,19 +21,19 @@
 
 ## Download & Install
 
-- **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
-- **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.95 MB` (`8,331,836` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.apk
+- **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/Kurinji-War.apk
+- **File:** `Kurinji-War.apk` · **Size:** `7.95 MB` (`8,331,836` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
 - **SHA-256:** `112767c8443335011e07ead281b946809e2192ac06ffe1f61b3abe2283f33172`
 
 ### Install on Android Phone
-1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
+1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.apk)** above to download the APK straight to your phone.
 2. Open the downloaded file (enable *Install unknown apps* if prompted).
 3. Grant **Camera** and **Location** permissions when asked for rear-camera AR and 25 m nearby discovery.
 
 Or install via ADB:
 ```powershell
-adb install -r KurinijiWar-Game-1.0.0.apk
+adb install -r Kurinji-War.apk
 ```
 
 ### iPhone / iOS Clone App (Cross-Play with Android)
@@ -174,7 +174,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Branch | Contents |
 |---|---|
-| **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`** (Android), **`KurinijiWar-iOS-1.0.0.ipa`** (iPhone/iOS), live screenshot & preview images, and documentation |
+| **`main`** *(this page)* | Ready-to-install **`Kurinji-War.apk`** (Android), **`KurinijiWar-iOS-1.0.0.ipa`** (iPhone/iOS), live screenshot & preview images, and documentation |
 | **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + PWA + tests + build script), `ios/` (native Swift `WKWebView` iPhone clone + XcodeGen spec), `.github/workflows/build-ios.yml` (`macos-latest` IPA builder), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
 
 <div align="center">
