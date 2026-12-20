@@ -24,7 +24,7 @@
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
 - **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.95 MB` (`8,331,836` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `a7989e5dab1f174d96e9cb22494d4c3f23c3b1e8671887c64e63c09982296201`
+- **SHA-256:** `112767c8443335011e07ead281b946809e2192ac06ffe1f61b3abe2283f33172`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.

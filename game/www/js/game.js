@@ -118,7 +118,6 @@
     this.worldData = world;
     this.worldMeshes = world.worldMeshes;
     this.colliders = world.colliders;
-    this.setGraphicsPreset(this.graphicsPreset);
     this.effectGroup = new THREE.Group();
     this.effectGroup.name = 'fx';
     this.scene.add(this.effectGroup);
@@ -237,6 +236,7 @@
 
     this._tick = this._tick.bind(this);
     this._showGun(this.weapon, true);
+    this.setGraphicsPreset(this.graphicsPreset);
     this.resize();
     window.addEventListener('resize', function () { self.resize(); });
     window.addEventListener('orientationchange', function () { setTimeout(function () { self.resize(); }, 120); });
@@ -254,10 +254,14 @@
     const h = Math.max(64, this.canvas.clientHeight || window.innerHeight || 450);
     this.renderer.setPixelRatio(this.pr);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.gunCam.aspect = w / h;
-    this.gunCam.updateProjectionMatrix();
+    if (this.camera) {
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.gunCam) {
+      this.gunCam.aspect = w / h;
+      this.gunCam.updateProjectionMatrix();
+    }
   };
 
   KwEngine.prototype.start = function () {
