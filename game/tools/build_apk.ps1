@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Build dist\KurinijiWar-Game-1.0.0.apk from source.
+    Build dist\Kurinji-War.apk from source.
     Run from repo root:  powershell -ExecutionPolicy Bypass -File "game\tools\build_apk.ps1"
 #>
 Set-StrictMode -Off
@@ -34,7 +34,7 @@ $KEY_ALIAS   = "kuriniji"
 $KEY_PASS    = "kurinijiwar"
 
 $DIST        = Join-Path $ROOT "dist"
-$APK_OUT     = "$DIST\KurinijiWar-Game-1.0.0.apk"
+$APK_OUT     = "$DIST\Kurinji-War.apk"
 $BUILD       = Join-Path $ROOT "build\game"
 
 $env:JAVA_HOME = $JAVA_HOME
@@ -210,4 +210,4 @@ Write-Host "   APK    : $APK_OUT" -ForegroundColor Yellow
 Write-Host "   Size   : $sizeMB MB ($($apkInfo.Length) bytes)" -ForegroundColor Yellow
 Write-Host "   SHA256 : $sha256" -ForegroundColor Yellow
 Write-Host ""
-Write-Host "== KurinijiWar-Game-1.0.0.apk ready ==" -ForegroundColor Green
+Write-Host "== Kurinji-War.apk ready ==" -ForegroundColor Green
