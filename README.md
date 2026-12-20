@@ -6,13 +6,13 @@
 
 **Turn any room, backyard, or open arena into a real-world laser tag battlefield using your Android or iPhone — no extra hardware, no central server required.**
 
-[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.94%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+[![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.95%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 [![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.48%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
 [![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
-[![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2050%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
+[![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2025%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
-### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.94 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
+### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.95 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 ### [⬇ Direct Download iPhone IPA — KurinijiWar-iOS-1.0.0.ipa (1.48 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 
 </div>
@@ -23,13 +23,13 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-Game-1.0.0.apk
-- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.94 MB` (`8,327,740` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `3de0b791458d3f541ee0604691f06a4f8b3a874c35dc320b35515f9354bae831`
+- **File:** `KurinijiWar-Game-1.0.0.apk` · **Size:** `7.95 MB` (`8,331,836` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `a7989e5dab1f174d96e9cb22494d4c3f23c3b1e8671887c64e63c09982296201`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)** above to download the APK straight to your phone.
 2. Open the downloaded file (enable *Install unknown apps* if prompted).
-3. Grant **Camera** and **Location** permissions when asked for rear-camera AR and 50 m nearby discovery.
+3. Grant **Camera** and **Location** permissions when asked for rear-camera AR and 25 m nearby discovery.
 
 Or install via ADB:
 ```powershell
@@ -49,12 +49,12 @@ The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Ar
 #### Install on iPhone
 1. Tap the **[Direct Download iPhone IPA](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)** link above to download `KurinijiWar-iOS-1.0.0.ipa`.
 2. Because Apple requires a signed app on iPhone, install it using **AltStore**, **Sideloadly**, or sign it in **Xcode** with your Apple ID.
-3. Grant **Camera**, **Location**, and **Motion** permissions when asked for rear-camera AR and 50 m nearby discovery.
+3. Grant **Camera**, **Location**, and **Motion** permissions when asked for rear-camera AR and 25 m nearby discovery.
 
 #### Alternative: Instant iPhone Safari Web App (Zero Sideloading)
 1. Host `game/www/` (from the `source` branch) over **HTTPS** (e.g., GitHub Pages / Vercel / Cloudflare Pages).
 2. Open it in iPhone **Safari → Share → Add to Home Screen**.
-3. Launches fullscreen in landscape with offline caching (`manifest.json` + `sw.js`), rear-camera AR, gyro aiming, real GPS `≤ 50 m` nearby discovery, and cross-play with Android phones.
+3. Launches fullscreen in landscape with offline caching (`manifest.json` + `sw.js`), rear-camera AR, gyro aiming, real GPS `≤ 25 m` nearby discovery, and cross-play with Android phones.
 
 ---
 
@@ -120,7 +120,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 ## Guest Login & Private Rooms
 
 - **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (auto-generates `Guest_XXXX` + unique peer ID) — no account or password required. Switch guest profiles anytime from Home via **`⇄ GUEST`**.
-- **50 Meter Nearby Discovery (4G/5G + Wi-Fi):** Uses **Geohash-5 + 8 neighbor buckets** over **TLS WebSocket MQTT (`wss://`)** combined with local **LAN UDP multicast/broadcast**, then filters strictly to **`5 m – 50 m`** via GPS/Network Haversine distance. Works even when one friend is on Jio 5G and the other is on Airtel 4G!
+- **25 Meter Fast Nearby Discovery (4G/5G + Wi-Fi):** Uses **Geohash-5 + 8 neighbor buckets** over **multi-broker TLS WebSocket MQTT (`wss://`)** combined with local **LAN UDP multicast/broadcast** (`800 ms` beacon interval), then filters strictly to **`5 m – 25 m`** via GPS/Network Haversine distance. Works even when one friend is on Jio 5G and the other is on Airtel 4G!
 - **Create Room / Join Room (2–10 Players Required):** Share the generated room code (`3W7H4`). Connects automatically over **Hybrid Cloud Relay** (EMQX → HiveMQ auto-failover) + **Offline LAN UDP Mesh** with message deduplication — works on **4G/5G Mobile Data, different Wi-Fi networks, AND offline hotspots**. Requires **at least 2 players (Max 10)** to start — cannot start solo.
 
 ---
