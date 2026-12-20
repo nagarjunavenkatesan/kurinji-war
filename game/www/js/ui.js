@@ -14,10 +14,10 @@
   function clamp(v,a,b){ return v<a?a:v>b?b:v; }
 
   // ------------------------------------------------------------------ state
-  const MAX_RADIUS_M = 50;
+  const MAX_RADIUS_M = 25;
   const state = {
     identity : { id:'', name:'', color:'', weapon:'', isGuest: true },
-    radiusKm : 0.05, // 50 meters maximum nearby check
+    radiusKm : 0.025, // 25 meters maximum nearby check
     screen   : 'login',
     transport: null,
     native   : false,
@@ -60,8 +60,8 @@
       const color = localStorage.getItem('kw_color')  || S.PLAYER_COLORS[Math.floor(Math.random()*S.PLAYER_COLORS.length)];
       const weapon= localStorage.getItem('kw_weapon') || S.DEFAULT_WEAPON;
       const r     = parseFloat(localStorage.getItem('kw_radius'));
-      // Enforce 50 meter cap (0.05 km) even for older saved values!
-      state.radiusKm = (isFinite(r) && r >= 0.005 && r <= 0.05) ? r : 0.05;
+      // Enforce 25 meter cap (0.025 km) even for older saved values!
+      state.radiusKm = (isFinite(r) && r >= 0.005 && r <= 0.025) ? r : 0.025;
       state.identity = { id, name: S.sanitizeName(name), color, weapon, isGuest: true };
     } catch(e){ state.identity = { id: S.randomId(), name: randomGuestName(), color: S.PLAYER_COLORS[0], weapon: S.DEFAULT_WEAPON, isGuest: true }; }
   }
@@ -142,6 +142,20 @@
     }
     const cloud = (root.KWRelay && root.KWRelay.CloudRelay) ? new root.KWRelay.CloudRelay() : null;
     state.transport = (KWNet.HybridTransport && cloud) ? new KWNet.HybridTransport(lan, cloud) : lan;
+    if (typeof window !== 'undefined' && window.addEventListener && !state._netListeners) {
+      state._netListeners = true;
+      window.addEventListener('online', function () {
+        if (state.transport && state.transport.cloud && state.transport.cloud.ensureConnected) {
+          state.transport.cloud.ensureConnected(state.identity.id);
+        }
+        renderNearbyList();
+        if (state.lobbySnap) renderLobby(state.lobbySnap);
+      });
+      window.addEventListener('offline', function () {
+        renderNearbyList();
+        if (state.lobbySnap) renderLobby(state.lobbySnap);
+      });
+    }
     state.transport.on(onTransportEvent);
     return state.transport;
   }
@@ -152,8 +166,8 @@
       case 'location_update':
         state.loc = { lat: evt.lat, lon: evt.lon, acc: evt.acc, ts: evt.ts };
         state.locStatus = 'ok';
-        if (state.scanning) pushPresence();
-        renderNearbyList();
+        if (state.scanning) { pushPresence(); refreshNearby(); }
+        else renderNearbyList();
         break;
       case 'location_problem':
         state.locStatus = evt.reason || 'unavailable';
@@ -163,7 +177,8 @@
         if (evt.granted) state.transport.getLocation();
         break;
       case 'relay_status':
-        renderNearbyList();
+        if (state.scanning) refreshNearby();
+        else renderNearbyList();
         if (state.lobbySnap) renderLobby(state.lobbySnap);
         break;
       case 'listening':
@@ -195,13 +210,13 @@
     pushPresence();
     state.nearbyTimer = setInterval(function(){
       _locTick++;
-      // Keep retrying GPS/Network location until locked (or refresh every ~20s while scanning).
+      // Fast GPS/Network refresh until locked (and refresh every ~8s while scanning).
       if (state.transport && state.transport.hasLocationPermission()) {
-        if (!state.loc || (_locTick % 8 === 0)) state.transport.getLocation();
+        if (!state.loc || (_locTick % 10 === 0)) state.transport.getLocation();
       }
       refreshNearby();
       pushPresence();
-    }, 2500);
+    }, 800);
   }
 
   function stopScan() {
@@ -268,9 +283,12 @@
     const st = (state.transport && state.transport.getStatus) ? state.transport.getStatus() : {};
     const { located, unlocated } = S.filterNearby(state.peers, state.loc, state.radiusKm);
     const all = located.concat(unlocated);
-    const netBadge = st.cloudConnected
-      ? '<span style="color:#22c55e">● Online</span>'
-      : (st.cloudConnecting ? '<span style="color:#ffb347">◌ Connecting…</span>' : '<span style="color:#ff8c42">○ LAN Only</span>');
+    const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const netBadge = isOffline
+      ? '<span style="color:#ff6b5e">○ Offline</span>'
+      : (st.cloudConnected
+          ? '<span style="color:#22c55e">● Online</span>'
+          : (st.cloudConnecting ? '<span style="color:#ffb347">◌ Connecting…</span>' : '<span style="color:#ff8c42">○ LAN Only</span>'));
     const gpsBadge = state.loc
       ? ('GPS ±' + Math.round(state.loc.acc || 0) + 'm')
       : (state.locStatus === 'permission' ? 'Location denied' : (state.locStatus === 'disabled' ? 'Turn on GPS' : 'Locking GPS…'));

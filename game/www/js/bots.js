@@ -72,6 +72,19 @@
     this._clearFx();
     this.mode = 'solo';
     this.botEnabled = true;
+    // Guarantee VR arena world, sky, fog & clear color are visible even right after AR mode!
+    if (this.worldData && this.worldData.worldGroup) {
+      this.worldData.worldGroup.visible = true;
+      if (this.worldData.worldGroup.userData) {
+        this.scene.background = this.worldData.worldGroup.userData.sky || null;
+        this.scene.fog = this.worldData.worldGroup.userData.fog || null;
+      }
+    }
+    if (this.worldMeshes) {
+      this.worldMeshes.forEach(function (m) { m.visible = true; });
+    }
+    if (this.renderer) this.renderer.setClearColor(0x0b1019, 1);
+    if (this.resize) this.resize();
     this.selfId = opts.selfId || 'local';
     this.selfName = S.sanitizeName(opts.selfName || 'Operator');
     this.selfColor = opts.selfColor || S.PLAYER_COLORS[0];
@@ -87,7 +100,9 @@
       const j = Math.floor(Math.random() * (i + 1));
       const t = names[i]; names[i] = names[j]; names[j] = t;
     }
-    for (let i = 0; i < 9; i++) {
+    const isMob = (typeof navigator !== 'undefined') && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const botCount = this.lite ? 5 : (isMob ? 6 : 9);
+    for (let i = 0; i < botCount; i++) {
       const sp = S.SPAWN_POINTS[(i + 1) % S.SPAWN_POINTS.length];
       let nm = names[i % names.length];
       if (nm.toLowerCase() === this.selfName.toLowerCase()) nm = nm + ' II';

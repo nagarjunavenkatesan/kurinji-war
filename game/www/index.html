@@ -42,7 +42,7 @@
       <div id="login-swatches" class="color-swatches"></div>
       <button class="btn btn-primary login-btn" onclick="KWUI.loginAsGuest(true)">▶ ENTER AS PLAYER</button>
       <button class="btn btn-secondary login-btn" onclick="KWUI.loginAsGuest(false)">⚡ QUICK GUEST LOGIN</button>
-      <div class="login-note dim">No account or password needed. Your guest profile saves locally and works over Wi-Fi / hotspot LAN rooms (50 m).</div>
+      <div class="login-note dim">No account or password needed. Your guest profile saves locally and works over Wi-Fi / hotspot LAN rooms (25 m).</div>
     </div>
   </div>
 </div>
@@ -80,17 +80,17 @@
       <button class="btn-sm"   onclick="KWUI.switchGuest()" title="Switch Guest">⇄ GUEST</button>
     </div>
 
-    <!-- nearby list (50 meter tactical radius) -->
+    <!-- nearby list (25 meter tactical radius, fast scan) -->
     <div class="nearby-panel">
       <div class="nearby-header">
-        <span>Nearby Players (≤ 50 m)</span>
+        <span>Nearby Players (≤ 25 m)</span>
         <label class="radius-label">
-          <span id="radius-val">50 m</span>
-          <input type="range" id="radius-slider" min="5" max="50" step="5" value="50"
+          <span id="radius-val">25 m</span>
+          <input type="range" id="radius-slider" min="5" max="25" step="5" value="25"
                  oninput="KWUI.setRadiusMeters(parseInt(this.value,10))">
         </label>
       </div>
-      <div id="nearby-list" class="nearby-list"><p class="dim">Scanning within 50 m…</p></div>
+      <div id="nearby-list" class="nearby-list"><p class="dim">Scanning within 25 m…</p></div>
     </div>
 
   </div>

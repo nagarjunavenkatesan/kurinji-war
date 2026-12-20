@@ -598,7 +598,14 @@
       if (root.KWAREnemies) root.KWAREnemies.reset();
       const wEl = $('hud-wave');
       if (wEl) wEl.style.display = 'none';
-      engine._initSolo({ selfId: id.id, selfName: id.name, selfColor: id.color, weapon: id.weapon });
+      try {
+        engine._initSolo({ selfId: id.id, selfName: id.name, selfColor: id.color, weapon: id.weapon });
+      } catch (err) {
+        console.error('[Solo Virtual] init failed:', err);
+        KWUI.showToast('Solo Virtual error: ' + (err && err.message ? err.message : 'retry'), 2400);
+        KWUI.setScreen('home');
+        return;
+      }
     }
     match.lineup = engine.getSoloLineup();
     match.scores = S.buildScores(match.lineup);
@@ -754,9 +761,13 @@
     requestAnimationFrame(hudLoop);
   }
 
-  // ------------------------------------------------------------------ HUD loop
+  // ------------------------------------------------------------------ HUD loop (DOM throttled for 60 FPS!)
   let _hudLoopRunning = false;
   let _lastHudFrameT = performance.now();
+  let _lastHudDomT = 0;
+  let _cachedWepBtns = null;
+  let _cachedWepChips = null;
+  let _lastActiveWep = '';
   function hudLoop() {
     if (match.state !== 'playing' && match.state !== 'countdown') { _hudLoopRunning = false; return; }
     _hudLoopRunning = true;
@@ -766,8 +777,14 @@
 
     if (!match.paused && match.state === 'playing') {
       powerState.heat = Math.max(0, powerState.heat - dt * 26);
-      const hf = $('hud-heat-fill'); if (hf) hf.style.width = Math.round(powerState.heat) + '%';
-      const hl = $('hud-heat-label'); if (hl) hl.textContent = Math.round(powerState.heat) + '%';
+      if (engine && engine.mode === 'ar' && !engine.arTagMode && root.KWAREnemies) {
+        root.KWAREnemies.update(dt, now, engine.player);
+      }
+      // Throttle heavy DOM updates to ~18 Hz (every 55 ms) — keeps WebGL smooth on all phones!
+      if (now - _lastHudDomT >= 55) {
+        _lastHudDomT = now;
+        const hf = $('hud-heat-fill'); if (hf) hf.style.width = Math.round(powerState.heat) + '%';
+        const hl = $('hud-heat-label'); if (hl) hl.textContent = Math.round(powerState.heat) + '%';
 
       if (engine && engine.arTagMode && root.KWVisionAR) {
         const video = document.getElementById('ar-video');
@@ -821,7 +838,6 @@
         const al = $('ar-radar-left'); if (al) al.style.display = 'none';
         const ar = $('ar-radar-right'); if (ar) ar.style.display = 'none';
       } else if (engine && engine.mode === 'ar' && root.KWAREnemies) {
-        root.KWAREnemies.update(dt, now, engine.player);
         const dirs = root.KWAREnemies.getOffscreenDirs(engine.player.yaw, engine.player);
         const al = $('ar-radar-left'); if (al) al.style.display = dirs.left ? '' : 'none';
         const ar = $('ar-radar-right'); if (ar) ar.style.display = dirs.right ? '' : 'none';
@@ -830,8 +846,9 @@
         const ar = $('ar-radar-right'); if (ar) ar.style.display = 'none';
       }
       updateHUD();
-      broadcastPose();
       checkMatchOver();
+      }
+      broadcastPose();
     }
     requestAnimationFrame(hudLoop);
   }
@@ -963,11 +980,14 @@
   }
 
   function updateWeaponBar(activeId) {
-    document.querySelectorAll('.wep-btn').forEach(function(btn){
+    if (_lastActiveWep === activeId) return;
+    _lastActiveWep = activeId;
+    if (!_cachedWepBtns) _cachedWepBtns = document.querySelectorAll('.wep-btn');
+    if (!_cachedWepChips) _cachedWepChips = document.querySelectorAll('.wep-chip');
+    _cachedWepBtns.forEach(function(btn){
       btn.classList.toggle('active', btn.dataset.wid === activeId);
     });
-    // also sync lobby/home loadout strips
-    document.querySelectorAll('.wep-chip').forEach(function(btn){
+    _cachedWepChips.forEach(function(btn){
       btn.classList.toggle('active', btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("'" + activeId + "'") >= 0);
     });
   }

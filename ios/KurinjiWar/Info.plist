@@ -41,7 +41,7 @@
     <key>NSCameraUsageDescription</key>
     <string>Kurinji War uses your rear camera for live AR laser tag combat and drone battles.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Kurinji War uses your location to discover nearby friends within 50 meters.</string>
+    <string>Kurinji War uses your location to discover nearby friends within 25 meters.</string>
     <key>NSMotionUsageDescription</key>
     <string>Kurinji War uses gyroscope motion sensors for smooth AR aiming.</string>
     <key>NSAppTransportSecurity</key>

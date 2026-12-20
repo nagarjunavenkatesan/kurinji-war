@@ -86,9 +86,9 @@
         audio: false,
         video: {
           facingMode: { exact: 'environment' },
-          width: { ideal: 1280, max: 1920 },
-          height: { ideal: 720, max: 1080 },
-          frameRate: { ideal: 30, max: 60 }
+          width: { ideal: 960, max: 1280 },
+          height: { ideal: 540, max: 720 },
+          frameRate: { ideal: 30, max: 30 }
         }
       });
       return await attachStream(s1);

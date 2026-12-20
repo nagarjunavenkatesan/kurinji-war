@@ -93,8 +93,9 @@
     if ('outputColorSpace' in this.renderer) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     if ('toneMapping' in this.renderer) { this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.18; }
     const dpr = window.devicePixelRatio || 1;
-    this.maxPR = lite ? 0.85 : Math.min(dpr, 1.85);
-    this.pr = lite ? 0.72 : Math.min(dpr, 1.5);
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    this.maxPR = lite ? 0.72 : (isMobile ? Math.min(dpr, 1.15) : Math.min(dpr, 1.45));
+    this.pr = lite ? 0.68 : (isMobile ? Math.min(dpr, 1.0) : Math.min(dpr, 1.25));
     this.renderer.setPixelRatio(this.pr);
 
     // Recover gracefully if Android reclaims WebGL context while switching apps
@@ -723,12 +724,12 @@
   KwEngine.prototype._updateWorld = function (dt, now) {
     const wd = this.worldData;
     if (wd) {
-      const orb = this.scene.getObjectByName('coreOrb');
+      const orb = wd.coreOrb;
       if (orb) { orb.rotation.y += dt * 0.9; orb.position.y = 3.4 + 1.35 + Math.sin(now * 0.0022) * 0.16; }
-      const halo = this.scene.getObjectByName('coreHalo');
+      const halo = wd.coreHalo;
       if (halo) { halo.rotation.z += dt * 0.7; halo.position.y = orb ? orb.position.y : 4.75; }
-      if (wd.coreLight) wd.coreLight.intensity = 48 + Math.sin(now * 0.004) * 8;
-      if (wd.dust) wd.dust.rotation.y += dt * 0.012;
+      if (wd.coreLight) wd.coreLight.intensity = 58 + Math.sin(now * 0.004) * 8;
+      if (wd.dust && wd.dust.visible) wd.dust.rotation.y += dt * 0.012;
     }
   };
 
@@ -737,14 +738,15 @@
     const p = allowed[preset] ? preset : 'auto';
     this.graphicsPreset = p;
     try { localStorage.setItem('kw_graphics', p); } catch (e) {}
-    const eff = p === 'auto' ? (this.lite ? 'low' : 'high') : p;
+    const isMobile = (typeof navigator !== 'undefined') && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const eff = p === 'auto' ? (this.lite ? 'low' : (isMobile ? 'medium' : 'high')) : p;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
     const cfg = {
-      low:    { pr: 0.75, maxPR: 0.85, shadows: false, dust: false, exposure: 1.15, shadowSize: 512 },
-      medium: { pr: Math.min(dpr, 1.2), maxPR: Math.min(dpr, 1.3), shadows: false, dust: true, exposure: 1.18, shadowSize: 1024 },
-      high:   { pr: Math.min(dpr, 1.6), maxPR: Math.min(dpr, 1.75), shadows: !this.lite, dust: true, exposure: 1.22, shadowSize: 1024 },
-      ultra:  { pr: Math.min(dpr, 2.0), maxPR: Math.min(dpr, 2.0), shadows: !this.lite, dust: true, exposure: 1.26, shadowSize: 2048 }
-    }[eff] || { pr: 1.0, maxPR: 1.2, shadows: false, dust: true, exposure: 1.18, shadowSize: 1024 };
+      low:    { pr: 0.68, maxPR: 0.78, shadows: false, dust: false, exposure: 1.15, shadowSize: 512 },
+      medium: { pr: Math.min(dpr, 0.98), maxPR: Math.min(dpr, 1.1), shadows: false, dust: false, exposure: 1.18, shadowSize: 512 },
+      high:   { pr: Math.min(dpr, 1.25), maxPR: Math.min(dpr, 1.35), shadows: false, dust: true, exposure: 1.22, shadowSize: 1024 },
+      ultra:  { pr: Math.min(dpr, 1.65), maxPR: Math.min(dpr, 1.75), shadows: !this.lite, dust: true, exposure: 1.24, shadowSize: 1024 }
+    }[eff] || { pr: 0.98, maxPR: 1.1, shadows: false, dust: false, exposure: 1.18, shadowSize: 512 };
 
     this.maxPR = cfg.maxPR;
     this.pr = cfg.pr;
@@ -888,8 +890,10 @@
     const p = this.player;
     const spread = w.spread * (this.ads ? 0.42 : 1) * (1 + this.bloom * 0.95) + this.moveAmt * 2.4 + (p.y > 0.05 ? 3.5 : 0);
 
-    let targetLock = false;
-    if (p.alive && this.inputEnabled) {
+    let targetLock = !!this._cachedTargetLock;
+    const nowT = this.time || 0;
+    if (p.alive && this.inputEnabled && (!this._lastLockRayT || nowT - this._lastLockRayT >= 90 || nowT < this._lastLockRayT)) {
+      this._lastLockRayT = nowT;
       const basis = this._aimBasis();
       if (this.mode === 'ar' && !this.arTagMode && root.KWAREnemies) {
         this._ray.set(basis.origin, basis.forward);
@@ -897,7 +901,10 @@
       } else if (this.avatars && this.avatars.size > 0 && this._castRay) {
         const lockHit = this._castRay(basis.origin, basis.forward, 90, true);
         targetLock = !!(lockHit && lockHit.isAvatar);
+      } else {
+        targetLock = false;
       }
+      this._cachedTargetLock = targetLock;
     }
 
     return {

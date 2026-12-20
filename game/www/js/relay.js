@@ -23,9 +23,9 @@
   ];
   const TOPIC_ROOT = 'kw2026/v1';
   const PING_MS = 18000;
-  const CONNECT_TIMEOUT_MS = 5000;
-  const NEARBY_STALE_MS = 14000;
-  const NEARBY_BEACON_MS = 2000;
+  const CONNECT_TIMEOUT_MS = 2500;
+  const NEARBY_STALE_MS = 8000;
+  const NEARBY_BEACON_MS = 800;
   const DEDUPE_TTL_MS = 15000;
 
   // ------------------------------------------------------------------ UTF-8 helpers
@@ -249,7 +249,7 @@
         pingTimer: null,
         connTimer: null,
         reconnTimer: null,
-        reconnDelay: 1200,
+        reconnDelay: 450,
         lastError: ''
       }));
       this.connected = false;
@@ -269,8 +269,24 @@
       this.beaconTimer = null;
       this.lastError = '';
       this._seen = new Map();
-      this._pruneTimer = setInterval(() => this._pruneSeen(), 5000);
+    this._pruneTimer = setInterval(() => this._pruneSeen(), 5000);
       if (this._pruneTimer && typeof this._pruneTimer.unref === 'function') this._pruneTimer.unref();
+      this._onOnline = () => {
+        if (!this.wantOpen) return;
+        for (let i = 0; i < this.slots.length; i++) {
+          const s = this.slots[i];
+          s.reconnDelay = 450;
+          if (!s.connected && !s.connecting) this._connectSlot(s);
+        }
+        this._refreshAggregateStatus();
+      };
+      this._onOffline = () => {
+        this._emit({ type: 'relay_status', status: 'disconnected', broker: '' });
+      };
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('online', this._onOnline);
+        window.addEventListener('offline', this._onOffline);
+      }
     }
 
     on(cb) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
@@ -383,7 +399,7 @@
     _scheduleReconnect(slot) {
       if (slot.reconnTimer) clearTimeout(slot.reconnTimer);
       const delay = slot.reconnDelay;
-      slot.reconnDelay = Math.min(5000, Math.round(slot.reconnDelay * 1.45));
+      slot.reconnDelay = Math.min(2500, Math.round(slot.reconnDelay * 1.4));
       slot.connecting = false;
       slot.connected = false;
       this._refreshAggregateStatus();
@@ -438,7 +454,7 @@
         }
         slot.connected = true;
         slot.connecting = false;
-        slot.reconnDelay = 1200;
+        slot.reconnDelay = 450;
         slot.lastError = '';
         if (slot.pingTimer) clearInterval(slot.pingTimer);
         slot.pingTimer = setInterval(() => { if (slot.connected) this._sendRawSlot(slot, encodePingReq()); }, PING_MS);
@@ -611,6 +627,10 @@
       this.leaveRoom();
       this.stopNearby();
       if (this._pruneTimer) { clearInterval(this._pruneTimer); this._pruneTimer = null; }
+      if (typeof window !== 'undefined' && window.removeEventListener) {
+        if (this._onOnline) window.removeEventListener('online', this._onOnline);
+        if (this._onOffline) window.removeEventListener('offline', this._onOffline);
+      }
       for (let i = 0; i < this.slots.length; i++) {
         const s = this.slots[i];
         if (s.reconnTimer) { clearTimeout(s.reconnTimer); s.reconnTimer = null; }

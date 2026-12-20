@@ -346,12 +346,14 @@
         bx(worldGroup, b.w + 0.9, 0.08, b.d + 0.9, trimAmber, b.x, b.h + 0.26, b.z);
         // floating energy core above the monument
         const orbMat = new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), orbMat);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), orbMat);
         orb.position.set(b.x, b.h + 1.35, b.z); orb.name = 'coreOrb';
         worldGroup.add(orb);
         const halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 8, 32), trimBlue);
         halo.position.copy(orb.position); halo.rotation.x = Math.PI / 2; halo.name = 'coreHalo';
         worldGroup.add(halo);
+        worldGroup.userData.coreOrb = orb;
+        worldGroup.userData.coreHalo = halo;
       }
     });
 
@@ -421,8 +423,8 @@
     const southLight = new THREE.PointLight(0xff9a4a, 44, 30, 2);
     southLight.position.set(18, 5.5, 22); scene.add(southLight);
 
-    // floating dust motes for depth/atmosphere
-    const dustCount = 260;
+    // floating dust motes for depth/atmosphere (lightweight for 60 FPS on mobile)
+    const dustCount = 100;
     const pos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 56;
@@ -439,7 +441,10 @@
 
     return {
       worldGroup: worldGroup, worldMeshes: worldMeshes, colliders: colliders, boxes: allBoxes,
-      dust: dust, coreLight: coreLight, sun: sun, trim: { amber: trimAmber, blue: trimBlue }
+      dust: dust, coreLight: coreLight, sun: sun,
+      coreOrb: worldGroup.userData.coreOrb || null,
+      coreHalo: worldGroup.userData.coreHalo || null,
+      trim: { amber: trimAmber, blue: trimBlue }
     };
   }
 

@@ -38,8 +38,8 @@ public final class NearbyService {
     public static final String DISCOVERY_GROUP = "239.255.77.88";
     public static final int DISCOVERY_PORT = 42421;
     public static final int BROADCAST_PORT = 42423;
-    private static final long BEACON_INTERVAL_MS = 2000;
-    private static final long PEER_STALE_MS = 14000;
+    private static final long BEACON_INTERVAL_MS = 800;
+    private static final long PEER_STALE_MS = 8000;
     private static final long MAX_CLOCK_SKEW_MS = 900_000; // 15 min tolerance for phone clock drift
 
     private final String selfId;
