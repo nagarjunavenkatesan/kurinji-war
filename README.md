@@ -9,7 +9,7 @@
 [![Direct Download APK](https://img.shields.io/badge/ANDROID%20APK-v1.0.0%20(7.95%20MB)-00E5FF?style=for-the-badge&logo=android&logoColor=080E1D)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
 [![Direct Download IPA](https://img.shields.io/badge/iPHONE%20IPA-v1.0.0%20(1.48%20MB)-A78BFA?style=for-the-badge&logo=apple&logoColor=FFFFFF)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)
 [![Players](https://img.shields.io/badge/Players-2%E2%80%9310%20Friends-22C55E?style=for-the-badge)](#game-modes)
-[![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Hybrid%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
+[![Connectivity](https://img.shields.io/badge/4G%2F5G%20%2B%20LAN-Dual--Broker%20Relay-FFB347?style=for-the-badge)](#decentralized-p2p-lan-mesh)
 [![Range](https://img.shields.io/badge/Nearby%20Scan-%E2%89%A4%2025%20m-FF6A3D?style=for-the-badge)](#guest-login--private-rooms)
 
 ### [⬇ Direct Download Android APK — KurinijiWar-Game-1.0.0.apk (7.95 MB)](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-Game-1.0.0.apk)
@@ -38,13 +38,13 @@ adb install -r KurinijiWar-Game-1.0.0.apk
 
 ### iPhone / iOS Clone App (Cross-Play with Android)
 
-The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Armory, realistic quadcopter drones, rear-camera AR, and **Android ↔ iPhone cross-play** over the same `wss://` Cloud Relay & room codes.
+The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Armory, realistic quadcopter drones, rear-camera AR, and **Android ↔ iPhone cross-play** over the same `wss://` dual-broker Cloud Relay & room codes.
 
 - **Direct IPA Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/KurinijiWar-iOS-1.0.0.ipa
 - **GitHub Release Mirror:** https://github.com/nagarjunavenkatesan/kurinji-war/releases/latest/download/KurinijiWar-iOS-1.0.0.ipa
-- **File:** `KurinijiWar-iOS-1.0.0.ipa` · **Size:** `1.48 MB` (`1,549,125` bytes) · **Unsigned iOS App** · **iOS 15.0+**
-- **SHA-256:** `32c604d1b5a437d215022d943fcc5505ec2cafa04f69395487e970f7bd2109a2`
+- **File:** `KurinijiWar-iOS-1.0.0.ipa` · **Size:** `1.48 MB` (`1,555,616` bytes) · **Unsigned iOS App** · **iOS 15.0+**
+- **SHA-256:** `40079124ba6243bce62d3319f57c52c1192f8b0452d5062f31d88e5193089acf`
 
 #### Install on iPhone
 1. Tap the **[Direct Download iPhone IPA](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/KurinijiWar-iOS-1.0.0.ipa)** link above to download `KurinijiWar-iOS-1.0.0.ipa`.
@@ -55,6 +55,16 @@ The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Ar
 1. Host `game/www/` (from the `source` branch) over **HTTPS** (e.g., GitHub Pages / Vercel / Cloudflare Pages).
 2. Open it in iPhone **Safari → Share → Add to Home Screen**.
 3. Launches fullscreen in landscape with offline caching (`manifest.json` + `sw.js`), rear-camera AR, gyro aiming, real GPS `≤ 25 m` nearby discovery, and cross-play with Android phones.
+
+---
+
+## Live App Screenshot
+
+<div align="center">
+  <img src="images/home-screen.jpg" alt="Kurinji War v1.0.0 Home Screen — AR Tag Friends, Solo Drones, Solo Virtual, 25m Nearby Players" width="90%" />
+</div>
+
+> *Live in-app screenshot of **Kurinji War v1.0.0** showing Guest Login callsign, 10-color swatches, 6 weapon quick-equip chips, **AR Tag Friends (2–10)**, **Solo Drones**, **Solo Virtual**, **Create / Join Room (2–10)**, Armory, Settings, and fast **≤ 25 m Nearby Players** scanner with real-time **● Online** status.*
 
 ---
 
@@ -73,9 +83,17 @@ The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Ar
 
 | Mode | Players | How It Plays |
 |---|---|---|
-| **AR Tag Friends** | **2–10** (Real World) | Live **rear-camera viewfinder** with optical target lock (motion silhouette + phone/team-color beacon). **Strict no-wallhack hiding:** friends behind walls or cover are never shown and cannot be hit. Requires at least 2 players (max 10) — not solo. |
-| **AR Drones (Solo)** | Solo (1) | Close-to-mid-range **3D tactical drones** with selectable **`EASY` / `MEDIUM` / `HARD`** difficulty levels, per-wave **gun-based power damage** (`+5%` to `+25%/wave`), Scout/Shield/Bomber variants, and every 3rd wave an **APEX BOSS**. |
-| **Virtual Arena** | **2–10** Friends *(or Solo)* | Full 3D tactical arena with cover barriers, virtual movement joystick, jump, and instant respawns. Friends lobby requires 2–10 players; Solo Virtual stays available for 1-player practice. |
+| **AR Tag Friends** | **2–10** (Real World) | Clean, full-screen **rear-camera viewfinder** (no colored border frame) with reliable 3-tier hit detection: 3D AR opponent ring targets + exact `P01`–`P10` 2-hue optical tag + 2-player back-of-phone person lock. Uses the **exact same battle-tested hit/ACK pipeline as Virtual mode**. Supports selectable **`1` / `3` / `5` / `7` rounds**. |
+| **Solo Drones (AR)** | Solo (1) | Close-to-mid-range **realistic carbon-fiber 3D quadcopters** with ducted counter-rotating rotors, camera gimbal, nav LEDs, selectable **`EASY` / `MEDIUM` / `HARD`** difficulty, per-wave **gun-based power damage** (`+5%` to `+25%/wave`), and an **APEX BOSS** every 3rd wave. |
+| **Virtual Arena (VR)** | **2–10** Friends *(or Solo)* | Full 3D tactical arena featuring a **golden-hour twilight sky dome**, starfield, **4 stadium floodlight towers**, cover barriers, selectable **`1` / `3` / `5` / `7` rounds**, smooth movement joystick, jump, and instant respawns. |
+
+---
+
+## Graphics & Performance
+
+- **Selectable Graphics Presets** *(Settings → Graphics)*: **`AUTO` / `LOW` / `MEDIUM` / `HIGH` / `ULTRA`** (saved locally).
+- **3-Tier WebGL Fallback & Context Recovery:** Automatically falls back cleanly on older or low-RAM phones (`Mali-4xx`, `Adreno 3xx`, `PowerVR SGX`, software renderers) and recovers from `webglcontextlost`.
+- **Smooth 60 FPS Mobile Tuning:** Smart mobile pixel-ratio scaling, shadows disabled by default on `AUTO`–`HIGH` (`ULTRA` optional), throttled `~18 Hz` HUD DOM updates, cached 3D references, and lightweight `960×540` AR camera capture.
 
 ---
 
@@ -83,13 +101,13 @@ The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Ar
 
 All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger guards, `LatheGeometry` scopes, mechanical blowback slides/bolts/pumps, and procedural PBR materials (brushed titanium, gunmetal, polished chrome, copper barrel accents, sand-tan polymer, pearl grips, carbon weave, stippled rubber).
 
-- **Full-Screen 3D Armory:** Touch/mouse 360° rotatable 3D showcase on an emerald sunbeam stage, 16-tick segmented cyan stats (`DAMAGE`, `FIRE RATE`, `MAG`, `RELOAD`, `AIM`), **`▶ TRY`** instant test range button, and rarity-colored bottom carousel with live 3D weapon renders.
-- **Lobby 3D Gun Cards:** Every player in the room lobby appears on a navy card displaying a real 3D render of their equipped gun, color indicator, name, and `HOST` / `READY` / `WAIT` badge.
-- **Ballistic Firing FX:** 6-point star muzzle flashes, dynamic barrel `PointLight`, ejecting spinning brass casings, muzzle smoke puffs, tapered dual-layer tracers, and layered WebAudio SFX.
+- **Full-Screen 3D Armory:** Touch/mouse 360° rotatable 3D showcase, segmented cyan stats (`DAMAGE`, `RUN PWR`, `FIRE RATE`, `MAG`, `RELOAD`, `AIM`), **`▶ TRY`** button, and rarity-colored carousel with live 3D weapon renders.
+- **Lobby 3D Gun Cards:** Every player in the room lobby appears on a card showing a real 3D render of their equipped gun, **`P01`–`P10` 2-hue badge**, name, and `HOST` / `READY` / `WAIT` status.
+- **Ballistic Firing FX & Step-by-Step HP Drop:** 6-point star muzzle flashes, dynamic barrel `PointLight`, spinning brass casings, smoke puffs, dual-layer tracers, layered WebAudio SFX, and strict **per-click `FIRE` step-down HP reduction** with smooth trailing bar transitions.
 
 | Weapon | Armory Codename | Rarity | Mode | DMG | Headshot | RPM | Mag | Range |
 |---|---|---|---|---:|---:|---:|---:|---:|
-| **Pulse Pistol** | **VIPER** | Uncommon | Semi | 26 | 1.8× | 360 | 12 | 65 m |
+| **Pulse Pistol** | **VIPER** | Uncommon | Semi | 26 | 1.8× | 340 | 12 | 65 m |
 | **Vector Rifle** | **RATTLER** | Rare | Auto | 19 | 1.6× | 640 | 30 | 95 m |
 | **Arc SMG** | **ECHO** | Uncommon | Auto | 12 | 1.45× | 880 | 40 | 48 m |
 | **Scatter Shotgun** | **VEGA** | Rare | Semi | 11 × 8 | 1.25× | 82 | 6 | 30 m |
@@ -98,45 +116,39 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 ---
 
-## Controls & Tactical Power-Ups
+## Controls & Tactical HUD
 
 | Control | Function |
 |---|---|
-| **`FIRE`** *(large red button)* | Fire blaster (hold for full-auto weapons) |
-| **`SCOPE`** *(left side)* | Aim down sights / Sniper scope zoom (left-thumb ergonomic placement) |
+| **`FIRE`** *(large red button)* | Fire blaster (1 click = 1 clean HP step; hold for full-auto; bulletproof pointer-release guards) |
+| **`SCOPE`** *(left side)* | Aim down sights / Sniper scope zoom |
 | **`VENT`** | Reload / vent weapon |
 | **`⇄ GUN`** & Bottom Bar | Cycle or jump directly to any of the 6 weapons |
 | **`JUMP`** | Jump in Virtual Arena |
 | **`COOL`** *(Cooldown Device)* | Instantly reset blaster heat to `0%` and refill magazine |
-| **`FLASH`** *(Flash Bang)* | Emit stun flash pulse that blinds nearby AR drones for `4.5 s` |
-| **`BEACON ON/OFF`** | Lights a glowing team-color edge frame on your phone so friends' rear cameras lock onto you faster in AR Tag Friends mode |
+| **`FLASH`** *(Flash Bang)* | Stun pulse that blinds nearby AR drones for `4.5 s` |
 | **`⌖ RECENTER`** | Recenter AR camera heading |
 | **`MOVE ON / WALK AR`** | Toggle between thumbstick movement and pure physical walk-around AR |
+| **`←` Back Button** | Clean in-app back navigation across Home, Lobby, Armory, Match, and Results |
 
-**HUD Indicators:** Vertical HP & Ammo segmented gauges, live blaster Heat %, dynamic crosshair with red target-lock brackets, hitmarker X (gold on headshots/kills), floating damage popups (`-26`, `CRIT -47`, `ELIM`), killfeed pills, hurt vignette, and 360° off-screen arrows (AR Drones mode).
+**HUD Indicators:** Live **`R 1/3`** rounds badge, vertical HP & Ammo segmented gauges, live blaster Heat %, dynamic crosshair with red target-lock brackets, hitmarker X (gold on headshots/kills), floating damage popups, live Squad HP strip, killer/victim killfeed pills, hurt vignette, and 360° drone direction arrows.
 
 ---
 
-## Guest Login & Private Rooms
+## Guest Login, Rounds & Private Rooms
 
-- **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (auto-generates `Guest_XXXX` + unique peer ID) — no account or password required. Switch guest profiles anytime from Home via **`⇄ GUEST`**.
-- **25 Meter Fast Nearby Discovery (4G/5G + Wi-Fi):** Uses **Geohash-5 + 8 neighbor buckets** over **multi-broker TLS WebSocket MQTT (`wss://`)** combined with local **LAN UDP multicast/broadcast** (`800 ms` beacon interval), then filters strictly to **`5 m – 25 m`** via GPS/Network Haversine distance. Works even when one friend is on Jio 5G and the other is on Airtel 4G!
-- **Create Room / Join Room (2–10 Players Required):** Share the generated room code (`3W7H4`). Connects automatically over **Hybrid Cloud Relay** (EMQX → HiveMQ auto-failover) + **Offline LAN UDP Mesh** with message deduplication — works on **4G/5G Mobile Data, different Wi-Fi networks, AND offline hotspots**. Requires **at least 2 players (Max 10)** to start — cannot start solo.
+- **1-Tap Guest Login:** Enter a custom callsign or tap **Quick Guest Login** (`Guest_XXXX`) — no account or password required. Switch profiles anytime via **`⇄ GUEST`**.
+- **25 Meter Fast Nearby Discovery (4G/5G + Wi-Fi):** Uses **Geohash-5 + 8 neighbor buckets** over **dual-broker TLS WebSocket MQTT (`wss://`)** combined with local **LAN UDP multicast/broadcast** (`800 ms` beacon interval), strictly filtered to **`5 m – 25 m`** via Haversine distance with instant **`● Online` / `○ Offline`** detection.
+- **Create / Join Room (2–10 Players Required):** Share your generated room code (`K7Q2X`). Connects simultaneously over **EMQX + HiveMQ dual-broker Cloud Relay** (zero split-brain for 3–10 players!) + **Offline LAN UDP Mesh** with deduplication.
+- **Selectable Rounds (`1` / `3` / `5` / `7`):** Host picks the round count in the Lobby (synced automatically to every friend). Multi-round matches run **`5` kills** (or `2 min`) per round and rank Results by **Round Wins → Kills → Deaths**.
 
 ---
 
 ## Decentralized P2P LAN Mesh
 
-- **No central server / no host:** Every phone is an equal peer connected over encrypted UDP multicast (`239.255.77.88:42421`).
-- **Room-code encryption:** 4–8 character room code derives a 256-bit room key (AES-256-GCM authenticated encryption in the Node/Java mesh; isolated per room).
-- **Victim-authoritative damage:** Shooters send hit counts (`w` / `weapon`, `bodyHits`, `headHits`, `splashDist`); the target validates damage against the shared weapon table and broadcasts updated HP immediately.
-
----
-
-## Honest Technical Notes
-
-- In **AR Tag Friends** mode, detection runs completely offline on the rear camera video (`128×96` offscreen canvas at ~19 Hz) combining camera-compensated motion silhouettes and bright phone/team-color beacon highlights. Because standard phone RGB cameras lack depth/LiDAR sensors, turning **`BEACON ON`** (or wearing a vivid team color) makes locking onto stationary friends far more reliable.
-- **Hybrid Connectivity:** Works across **4G/5G Mobile Data & different Wi-Fi networks** via TLS WebSocket MQTT Relay (`broker.emqx.io` → `broker.hivemq.com` auto-failover; hashed room tags, no personal data) **and** on offline **same Wi-Fi / hotspot** via native UDP multicast + broadcast mesh (`MulticastLock`).
+- **No central server / no host:** Every phone is an equal peer connected over encrypted UDP multicast (`239.255.77.88:42421`) + subnet broadcast fallback (`42422`/`42423`) with `WifiManager.MulticastLock`.
+- **Room-code encryption:** 4–8 character room code derives a 256-bit room key (AES-256-GCM authenticated encryption in the Java/Node mesh).
+- **Victim-authoritative damage with auto-retry & ACK:** Shooters send hit claims (`hitId`, `w` / `weapon`, `bodyHits`, `headHits`, `splashDist`) with **4× retry (`180 ms`)**; victims validate against the weapon table, dedupe strictly by `hitId`, update HP, and return `game/hit_ack` with live **RTT ms**. Simultaneous fire and early-countdown shots are buffered and processed symmetrically on both sides.
 
 ---
 
@@ -144,15 +156,15 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Suite | Result | What It Verifies |
 |---|---|---|
-| `ar_vr_parity.test.js` | **3 / 3 PASS** | AR Tag Friends spawns 3D opponent targets on close 5.5m/6.5m ring, pose sync preserves ring & HP, AR combat uses VR raycast + back-of-phone person lock |
-| `sync_3p_and_dual_fire.test.js` | **5 / 5 PASS** | 3-player split-brain room join (EMQX + HiveMQ dual-broker fanout), 3rd-player auto-start guard (`2.8 s`), simultaneous fire w/ dropped packet, simultaneous fatal trade (both hit 0 HP), full component smoke |
+| `ar_vr_parity.test.js` | **3 / 3 PASS** | AR Tag Friends spawns 3D opponent targets on close `5.5m`/`6.5m` ring, pose sync preserves ring & HP, VR raycast + back-of-phone person lock |
+| `sync_3p_and_dual_fire.test.js` | **5 / 5 PASS** | 3-player split-brain room join (EMQX + HiveMQ dual-broker fanout), 3rd-player auto-start guard (`2.8 s`), simultaneous fire w/ dropped packet, simultaneous fatal trade (both `0 HP`), component smoke |
 | `ten_player_id.test.js` | **5 / 5 PASS** | 10 unique `P01`–`P10` 2-hue optical tags, dim/warm HSV pair lock, left-edge anti-hijack, ambiguity guard, dropped-packet hit retry/ACK + RTT |
-| `kill_and_vision.test.js` | **6 / 6 PASS** | Killer/victim/spectator name banners, blank wall & white glare rejection, cyan beacon lock, vertical person (skin + torso) detection, off-center beacon rejection, exact roster `targetId` resolution, whip-pan rejection |
-| `bidirectional_hp.test.js` | **3 / 3 PASS** | `wireMatchNet` direct-callback regression, bidirectional `100 → 0` HP drop + `game/hit_ack`, 3-player AR Tag strict routing (aiming at Bob never damages Charlie) |
+| `kill_and_vision.test.js` | **6 / 6 PASS** | Killer/victim/spectator name banners, blank wall & white glare rejection, cyan beacon lock, vertical person (skin + torso) detection, off-center rejection, whip-pan rejection |
+| `bidirectional_hp.test.js` | **3 / 3 PASS** | `wireMatchNet` direct-callback regression, bidirectional `100 → 0` HP drop + `game/hit_ack`, 3-player AR Tag strict routing |
 | `logic.test.js` | **10 / 10 PASS** | Weapons, room codes, 10-player roster cap, haversine distance, damage caps, scores, spawns |
-| `combat_hp.test.js` | **6 / 6 PASS** | `MatchNet` hit→HP decrease regression (`w` key), all 6 weapons killing at `0` HP, headshots, rocket splash, `AR TAG` hit delivery, blank wall hidden / beacon lock / zero ghost lock |
-| `room_50m.test.js` | **3 / 3 PASS** | `50 m` nearby filter (`28 m` in / `85 m` & `1 km` out), Create Room → Guest Join → roster sync → match start, `parseRoomInvite` (`CODE` & `CODE@IP:PORT`) |
-| `relay_hybrid.test.js` | **6 / 6 PASS** | CGNAT detection (`100.103.169.74`), MQTT v3.1.1 binary codec, geohash-5 overlap, 4G/5G 50 m nearby + room join, LAN/Cloud dedupe, HiveMQ broker failover |
+| `combat_hp.test.js` | **6 / 6 PASS** | `MatchNet` hit→HP decrease regression (`w` key), all 6 weapons killing at `0` HP, headshots, rocket splash, `AR TAG` hit delivery |
+| `room_50m.test.js` | **3 / 3 PASS** | Nearby filter, Create Room → Guest Join → roster sync → match start, `parseRoomInvite` (`CODE` & `CODE@IP:PORT`) |
+| `relay_hybrid.test.js` | **6 / 6 PASS** | CGNAT detection (`100.103.169.74`), MQTT v3.1.1 binary codec, geohash-5 overlap, 4G/5G room join, LAN/Cloud dedupe, HiveMQ broker failover |
 | `friends_e2e.test.js` | **1 / 1 PASS** | Full Play With Friends lifecycle incl. `MIN_PLAYERS = 2` enforcement, AR mode sync, combat, leave & rejoin |
 | `net.test.js` | **6 / 6 PASS** | 11-peer cap, all-ready start, coordinator rules, 1-player start blocked, poses/shots/hits/deaths/respawns |
 
@@ -161,10 +173,10 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 ## Repository Structure
 
 | Branch | Contents |
-cj|---|---|
-| **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`** (Android), **`KurinijiWar-iOS-1.0.0.ipa`** (iPhone/iOS), preview images, and documentation |
+|---|---|
+| **`main`** *(this page)* | Ready-to-install **`KurinijiWar-Game-1.0.0.apk`** (Android), **`KurinijiWar-iOS-1.0.0.ipa`** (iPhone/iOS), live screenshot & preview images, and documentation |
 | **`source`** | Complete source code: `game/` (Android Java + WebView + Three.js + Rear-Camera AR + PWA + tests + build script), `ios/` (native Swift `WKWebView` iPhone clone + XcodeGen spec), `.github/workflows/build-ios.yml` (`macos-latest` IPA builder), `KurinijiWarUnity/` (Unity 6 / 2022.3 LTS project), `p2p-mesh/` (standalone Node.js P2P mesh prototype), and `docs/` |
 
 <div align="center">
-  <sub>Built for fast, local, real-world AR laser tag with friends.</sub>
+  <sub>Built for fast, local, real-world AR laser tag with friends on Android &amp; iPhone.</sub>
 </div>
