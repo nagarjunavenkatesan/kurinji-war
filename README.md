@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 ![Kurinji War Hero Banner](images/banner.jpg)
 
@@ -23,8 +23,8 @@
 
 - **Direct APK Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.apk
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/Kurinji-War.apk
-- **File:** `Kurinji-War.apk` · **Size:** `7.95 MB` (`8,331,836` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
-- **SHA-256:** `112767c8443335011e07ead281b946809e2192ac06ffe1f61b3abe2283f33172`
+- **File:** `Kurinji-War.apk` · **Size:** `7.95 MB` (`8,335,932` bytes) · **Signed:** v1 / v2 / v3 · **Android 7.0+**
+- **SHA-256:** `16ac7785b1099ae338d43493303361264d1cc19d83710d14285cfb5383653880`
 
 ### Install on Android Phone
 1. Tap the **[Direct Download Link](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.apk)** above to download the APK straight to your phone.
@@ -156,6 +156,7 @@ All 6 weapons are sculpted with beveled `ExtrudeGeometry` profiles, open trigger
 
 | Suite | Result | What It Verifies |
 |---|---|---|
+| `ghost_move_and_hp_seq.test.js` | **5 / 5 PASS** | VR deterministic spawn index (no spawn-on-top drift), monotonic `hpSeq` blocking stale HP bounce-back, 5 cm idle deadzone, `seq` codec preservation, `hudLoop` duplicate guard & stuck-joystick resets |
 | `ar_vr_parity.test.js` | **3 / 3 PASS** | AR Tag Friends spawns 3D opponent targets on close `5.5m`/`6.5m` ring, pose sync preserves ring & HP, VR raycast + back-of-phone person lock |
 | `sync_3p_and_dual_fire.test.js` | **5 / 5 PASS** | 3-player split-brain room join (EMQX + HiveMQ dual-broker fanout), 3rd-player auto-start guard (`2.8 s`), simultaneous fire w/ dropped packet, simultaneous fatal trade (both `0 HP`), component smoke |
 | `ten_player_id.test.js` | **5 / 5 PASS** | 10 unique `P01`–`P10` 2-hue optical tags, dim/warm HSV pair lock, left-edge anti-hijack, ambiguity guard, dropped-packet hit retry/ACK + RTT |
