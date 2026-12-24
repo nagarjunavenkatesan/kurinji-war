@@ -28,8 +28,16 @@
     deathInfo  : null,
     seenHits   : new Set(),
     poseTimer  : 0,
+    hpSeq      : 1,
+    lastPoseSentAt: 0,
+    lastPoseSig   : '',
+    lastPoseX  : NaN,
+    lastPoseZ  : NaN,
+    lastPoseYaw: NaN,
+    lastPosePitch: NaN,
     opticalTags: {},       // playerId -> { code, slot, topHex, botHex, topName, botName }
     remoteHp   : {},       // playerId -> confirmed HP (0..100) synced across pose + hit_ack
+    remoteHpSeq: {},       // playerId -> latest monotonic hpSeq accepted
     lastRttMs  : 0,
     earlyHits  : [],       // hits arriving during final countdown ms (flushed on GO!)
     totalRounds: 3,
@@ -182,8 +190,17 @@
       onPose: function(pose, from) {
         engine.setRemotePose(from, pose);
         if (from && pose && typeof pose.hp === 'number') {
-          match.remoteHp[from] = clamp(Math.round(pose.hp), 0, 100);
-          if (engine && engine.arTagMode) renderSquadHpStrip();
+          const hasSeq = pose.seq != null && isFinite(Number(pose.seq)) && Number(pose.seq) >= 0;
+          const incomingSeq = hasSeq ? Math.floor(Number(pose.seq)) : 0;
+          const curSeq = match.remoteHpSeq[from] || 0;
+          if (hasSeq ? (incomingSeq >= curSeq) : (curSeq === 0)) {
+            if (hasSeq) match.remoteHpSeq[from] = incomingSeq;
+            const clamped = clamp(Math.round(pose.hp), 0, 100);
+            if (match.remoteHp[from] !== clamped) {
+              match.remoteHp[from] = clamped;
+              if (engine && engine.arTagMode) renderSquadHpStrip();
+            }
+          }
         }
       },
       onShot: function(p, from) { engine.remoteShot(from, p); },
@@ -210,20 +227,35 @@
         addKillfeed(isSelfKiller ? 'YOU' : kName, isSelfVictim ? 'YOU' : vName, p.w, p.head);
         checkMatchOver();
       },
-      onRespawn: function(p, from) { engine.remoteRespawn(from); },
+      onRespawn: function(p, from) {
+        engine.remoteRespawn(from);
+        if (from) {
+          match.remoteHp[from] = 100;
+          if (engine && engine.arTagMode) renderSquadHpStrip();
+        }
+      },
       onHitAck: function(p, from) {
         // Victim confirmed exact damage & remaining HP -> update friend's nameplate + squad HP + popup INSTANTLY!
         if (!p || !engine) return;
         const vid = p.victim || from;
         const newHp = clamp(Number(p.hp) || 0, 0, 100);
-        match.remoteHp[vid] = newHp;
+        const hasSeq = p.seq != null && isFinite(Number(p.seq)) && Number(p.seq) >= 0;
+        const incomingSeq = hasSeq ? Math.floor(Number(p.seq)) : 0;
+        const curSeq = match.remoteHpSeq[vid] || 0;
+        const acceptHp = hasSeq ? (incomingSeq >= curSeq) : (curSeq === 0);
         if (p.rttMs > 0) match.lastRttMs = p.rttMs;
         const av = engine.avatars && engine.avatars.get(vid);
-        if (av) {
-          av.hp = newHp;
-          if (p.killed) engine.remoteDeath(vid, p);
-          else if (root.KWAvatars && root.KWAvatars.refreshNameplate) root.KWAvatars.refreshNameplate(av, true);
+        if (acceptHp) {
+          if (hasSeq) match.remoteHpSeq[vid] = incomingSeq;
+          match.remoteHp[vid] = newHp;
+          if (av) {
+            if (hasSeq) av._hpSeq = incomingSeq;
+            av.hp = newHp;
+            if (p.killed) engine.remoteDeath(vid, p);
+            else if (root.KWAvatars && root.KWAvatars.refreshNameplate) root.KWAvatars.refreshNameplate(av, true);
+          }
         }
+        const shownHp = (match.remoteHp[vid] != null) ? match.remoteHp[vid] : newHp;
         const tag = match.opticalTags[vid];
         const vn = av ? av.name : (match.scores[vid] ? match.scores[vid].name : 'ENEMY');
         if (p.dmg > 0) {
@@ -232,7 +264,7 @@
           if (sound) sound.hit(!!p.head);
           if (root.KWHud && !p.killed) {
             const code = (engine.arTagMode && tag) ? (tag.code + ' ') : '';
-            root.KWHud.showKillPill('HIT ' + code + vn + ' (-' + p.dmg + ' · ' + newHp + ' HP)', !!p.head);
+            root.KWHud.showKillPill('HIT ' + code + vn + ' (-' + p.dmg + ' · ' + shownHp + ' HP)', !!p.head);
           }
         }
         if (p.killed && root.KWHud) {
@@ -248,7 +280,7 @@
           // Re-send authoritative ACK on retried AR Tag packets (never double-damage!)
           if (match.mc && match.mc.sendHitAck) {
             const widR = S.WEAPON_MAP[p.w] ? p.w : S.DEFAULT_WEAPON;
-            match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, killed: engine.player.hp <= 0, head: !!p.head, w: widR });
+            match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, seq: match.hpSeq, killed: engine.player.hp <= 0, head: !!p.head, w: widR });
           }
           return;
         }
@@ -267,13 +299,13 @@
         engine.player.hp = clamp(engine.player.hp - dmg, 0, 100);
         const applied = Math.max(0, before - engine.player.hp);
         const killed = engine.player.hp <= 0;
+        match.hpSeq++;
         engine.hurtFrom(from, applied || dmg, !!p.head);
         if (killed) engine.killLocal();
-        match.poseTimer = 0;
-        broadcastPose();
         if (match.mc && match.mc.sendHitAck) {
-          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: engine.player.hp, killed: killed, head: !!p.head, w: wid });
+          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: engine.player.hp, seq: match.hpSeq, killed: killed, head: !!p.head, w: wid });
         }
+        broadcastPose(true);
         KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(45);
         if (root.KWHud) root.KWHud.showKillPill('HIT BY ' + (p.n || 'SHOOTER') + ' (-' + applied + ' · ' + engine.player.hp + ' HP)', !!p.head);
         if (killed) {
@@ -297,7 +329,7 @@
           // Re-send ACK cleanly for retried packets without applying double damage!
           if (match.mc && match.mc.sendHitAck) {
             const widR = S.WEAPON_MAP[p.w] ? p.w : (S.WEAPON_MAP[p.weapon] ? p.weapon : S.DEFAULT_WEAPON);
-            match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, killed: engine.player.hp <= 0, head: p.headHits > 0, w: widR });
+            match.mc.sendHitAck(from, { hitId: p.hitId, dmg: 0, hp: engine.player.hp, seq: match.hpSeq, killed: engine.player.hp <= 0, head: p.headHits > 0, w: widR });
           }
           return;
         }
@@ -320,14 +352,14 @@
         const applied = Math.max(0, before - ep.hp);
         const killed = ep.hp <= 0;
         const hd = p.headHits > 0;
+        match.hpSeq++;
         engine.hurtFrom(from, applied || dmg, hd);
         if (killed) engine.killLocal();
         // Send instant authoritative HIT ACK back to shooter AND force immediate pose broadcast!
         if (match.mc && match.mc.sendHitAck) {
-          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: ep.hp, killed: killed, head: hd, w: wid });
+          match.mc.sendHitAck(from, { hitId: p.hitId || '', dmg: applied, hp: ep.hp, seq: match.hpSeq, killed: killed, head: hd, w: wid });
         }
-        match.poseTimer = 0;
-        broadcastPose();
+        broadcastPose(true);
         KWUI.state.transport && KWUI.state.transport.vibrate && KWUI.state.transport.vibrate(18);
         if (killed) {
           match.scores[match.selfId] && match.scores[match.selfId].deaths++;
@@ -629,10 +661,18 @@
     match.lineup  = info.lineup || [];
     match.seenHits = new Set();
     match.earlyHits = [];
+    match.hpSeq = 1;
+    match.lastPoseSentAt = 0;
+    match.lastPoseSig = '';
+    match.lastPoseX = NaN;
+    match.lastPoseZ = NaN;
+    match.lastPoseYaw = NaN;
+    match.lastPosePitch = NaN;
     match.opticalTags = (S.assignOpticalTags ? S.assignOpticalTags(match.lineup) : {});
     match.remoteHp = {};
+    match.remoteHpSeq = {};
     match.lastRttMs = 0;
-    match.lineup.forEach(function (pl) { if (pl && pl.id) match.remoteHp[pl.id] = 100; });
+    match.lineup.forEach(function (pl) { if (pl && pl.id) { match.remoteHp[pl.id] = 100; match.remoteHpSeq[pl.id] = 0; } });
     engine.setLive(false);
     engine.setInputEnabled(false);
     engine.setMode(playMode);
@@ -758,7 +798,10 @@
       });
     }
     updateHUD();
-    requestAnimationFrame(hudLoop);
+    if (!_hudLoopRunning) {
+      _hudLoopRunning = true;
+      requestAnimationFrame(hudLoop);
+    }
   }
 
   // ------------------------------------------------------------------ HUD loop (DOM throttled for 60 FPS!)
@@ -853,16 +896,31 @@
     requestAnimationFrame(hudLoop);
   }
 
-  function broadcastPose() {
-    if (!match.mc) return;
+  function broadcastPose(force) {
+    if (!match.mc || !engine) return;
     const now = performance.now();
-    if (now - match.poseTimer < 85) return;
-    match.poseTimer = now;
     const p = engine.player;
     const sc = match.scores[match.selfId];
+    const sig = (Math.round(p.hp) | 0) + '|' + (p.alive ? 1 : 0) + '|' + engine.weapon + '|' + (match.hpSeq | 0);
+    const moved = isNaN(match.lastPoseX)
+      || Math.abs(p.x - match.lastPoseX) > 0.03
+      || Math.abs(p.z - match.lastPoseZ) > 0.03
+      || Math.abs(p.yaw - match.lastPoseYaw) > 0.025
+      || Math.abs((p.pitch || 0) - match.lastPosePitch) > 0.025;
+    const sigChanged = sig !== match.lastPoseSig;
+    const minInterval = (moved || sigChanged) ? 160 : 700;
+    if (!force && !sigChanged && (now - match.lastPoseSentAt < minInterval)) return;
+    match.lastPoseSentAt = now;
+    match.poseTimer = now;
+    match.lastPoseSig = sig;
+    match.lastPoseX = p.x;
+    match.lastPoseZ = p.z;
+    match.lastPoseYaw = p.yaw;
+    match.lastPosePitch = p.pitch || 0;
     match.mc.sendPose({
       x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch,
       hp: p.hp, alive: p.alive,
+      seq: match.hpSeq,
       weapon: engine.weapon,
       kills : sc ? sc.kills  : 0,
       deaths: sc ? sc.deaths : 0,
@@ -870,6 +928,9 @@
       color : KWUI.state.identity.color
     });
   }
+
+  // lightweight DOM diff-cache so 60 FPS loop never thrashes layout on unchanged values
+  const _hudCache = { hp: -1, hpCol: '', ammo: '', wn: '', wc: '', timer: '', score: '', leader: '', pwr: '' };
 
   function updateHUD() {
     if (!engine) return;
@@ -881,27 +942,40 @@
     const timeLeft = match.endsAt ? Math.max(0, (match.endsAt - performance.now()) / 1000) : S.MATCH_SECONDS;
 
     // hp
-    const hpNum = $('hud-hp-num');
-    const hpBar = $('hud-hp-bar-fill');
-    if (hpNum) hpNum.textContent = hs.hp;
-    if (hpBar) hpBar.style.width = hs.hp + '%';
-    if (hpBar) hpBar.style.background = hs.hp > 50 ? '#4cf' : hs.hp > 25 ? '#fa0' : '#f44';
+    if (hs.hp !== _hudCache.hp) {
+      _hudCache.hp = hs.hp;
+      const hpNum = $('hud-hp-num');
+      const hpBar = $('hud-hp-bar-fill');
+      if (hpNum) hpNum.textContent = hs.hp;
+      if (hpBar) {
+        hpBar.style.width = hs.hp + '%';
+        const col = hs.hp > 50 ? '#4cf' : hs.hp > 25 ? '#fa0' : '#f44';
+        if (col !== _hudCache.hpCol) { _hudCache.hpCol = col; hpBar.style.background = col; }
+      }
+    }
 
     // ammo
-    const ammoEl = $('hud-ammo');
-    if (ammoEl) ammoEl.textContent = hs.ammo + ' / ' + hs.mag;
+    const ammoStr = hs.ammo + ' / ' + hs.mag;
+    if (ammoStr !== _hudCache.ammo) {
+      _hudCache.ammo = ammoStr;
+      const ammoEl = $('hud-ammo');
+      if (ammoEl) ammoEl.textContent = ammoStr;
+    }
 
     // weapon name & per-run power damage badge (AR Drones solo)
-    const wnEl = $('hud-weapon-name');
-    if (wnEl) { wnEl.textContent = hs.weaponName; wnEl.style.color = hs.weaponColor; }
+    if (hs.weaponName !== _hudCache.wn || hs.weaponColor !== _hudCache.wc) {
+      _hudCache.wn = hs.weaponName; _hudCache.wc = hs.weaponColor;
+      const wnEl = $('hud-weapon-name');
+      if (wnEl) { wnEl.textContent = hs.weaponName; wnEl.style.color = hs.weaponColor; }
+    }
     const pwrEl = $('hud-pwr-badge');
     if (pwrEl) {
       if (match.mode === 'solo' && engine && engine.mode === 'ar' && !engine.arTagMode && root.KWAREnemies && S.computeRunGunDamage) {
         const pwr = S.computeRunGunDamage(hs.weapon, root.KWAREnemies.wave || 1);
-        pwrEl.style.display = '';
-        pwrEl.textContent = pwr.bonusPct > 0 ? ('DMG ' + pwr.dmg + ' (+' + pwr.bonusPct + '%)') : ('DMG ' + pwr.dmg + ' (+' + pwr.perWavePct + '%/W)');
-      } else {
-        pwrEl.style.display = 'none';
+        const pwrStr = pwr.bonusPct > 0 ? ('DMG ' + pwr.dmg + ' (+' + pwr.bonusPct + '%)') : ('DMG ' + pwr.dmg + ' (+' + pwr.perWavePct + '%/W)');
+        if (pwrStr !== _hudCache.pwr) { _hudCache.pwr = pwrStr; pwrEl.style.display = ''; pwrEl.textContent = pwrStr; }
+      } else if (_hudCache.pwr !== '') {
+        _hudCache.pwr = ''; pwrEl.style.display = 'none';
       }
     }
 
@@ -936,24 +1010,32 @@
     }
 
     // timer
-    const tmEl = $('hud-timer');
-    if (tmEl) tmEl.textContent = S.formatTime(timeLeft);
+    const timerStr = S.formatTime(timeLeft);
+    if (timerStr !== _hudCache.timer) {
+      _hudCache.timer = timerStr;
+      const tmEl = $('hud-timer');
+      if (tmEl) tmEl.textContent = timerStr;
+    }
 
     // score
-    const scEl = $('hud-score');
     const rk = match.roundKills[match.selfId] != null ? match.roundKills[match.selfId] : sc.kills;
     const rt = match.roundTarget || S.SCORE_LIMIT;
-    if (scEl) scEl.textContent = match.totalRounds > 1 ? (rk + ' / ' + rt + '  (W:' + (match.roundWins[match.selfId] || 0) + ')') : (sc.kills + ' / ' + S.SCORE_LIMIT);
+    const scoreStr = match.totalRounds > 1 ? (rk + ' / ' + rt + '  (W:' + (match.roundWins[match.selfId] || 0) + ')') : (sc.kills + ' / ' + S.SCORE_LIMIT);
+    if (scoreStr !== _hudCache.score) {
+      _hudCache.score = scoreStr;
+      const scEl = $('hud-score');
+      if (scEl) scEl.textContent = scoreStr;
+    }
     updateRoundPill();
 
     // leader
     const sorted = S.sortedScores(match.scores, match.selfId);
     const leader = sorted[0];
-    const ldEl = $('hud-leader');
-    if (ldEl && leader && leader.id !== match.selfId) {
-      ldEl.textContent = '👑 ' + esc(leader.name) + ' ' + leader.kills;
-    } else if (ldEl) {
-      ldEl.textContent = '';
+    const leadStr = (leader && leader.id !== match.selfId) ? ('👑 ' + leader.name + ' ' + leader.kills) : '';
+    if (leadStr !== _hudCache.leader) {
+      _hudCache.leader = leadStr;
+      const ldEl = $('hud-leader');
+      if (ldEl) ldEl.textContent = leadStr;
     }
 
     // weapon bar highlight
@@ -1051,14 +1133,16 @@
           engine.respawnLocal(sp);
           if (engine.avatars) {
             engine.avatars.forEach(function (av) {
-              av.hp = 100; av.alive = true;
+              av.hp = 100; av.alive = true; av._hpSeq = 0;
               if (root.KWAvatars && root.KWAvatars.refreshNameplate) root.KWAvatars.refreshNameplate(av, true);
             });
           }
         }
         Object.keys(match.remoteHp).forEach(function (id) { match.remoteHp[id] = 100; });
+        Object.keys(match.remoteHpSeq).forEach(function (id) { match.remoteHpSeq[id] = 0; });
+        match.hpSeq++;
         if (engine && engine.arTagMode) renderSquadHpStrip();
-        if (match.mc) match.mc.sendRespawn();
+        if (match.mc) { match.mc.sendRespawn(); broadcastPose(true); }
         match.roundBreak = false;
         beginCountdown();
       }, 2400);
@@ -1099,9 +1183,10 @@
       return { sp: s, d: minD + Math.random() * 4 };
     }).sort(function(a,b){ return b.d - a.d; })[0].sp;
     engine.respawnLocal(sp);
+    match.hpSeq++;
     match.respawnAt  = 0;
     match.deathInfo  = null;
-    if (match.mc) match.mc.sendRespawn();
+    if (match.mc) { match.mc.sendRespawn(); broadcastPose(true); }
     if (sound) sound.spawn();
     updateHUD();
   }
@@ -1253,16 +1338,24 @@
       }
       e.preventDefault();
     }, { passive: false });
-    const joyEnd = function(e){
-      if (e.pointerId !== joyId) return;
+    const joyReset = function(){
       joyId = null;
-      engine.setMoveInput(0, 0);
-      engine.setSprint && engine.setSprint(false);
+      if (engine) {
+        engine.setMoveInput(0, 0);
+        engine.setSprint && engine.setSprint(false);
+      }
       const knob = $('joy-knob');
       if (knob) knob.style.transform = 'translate(0,0)';
     };
-    joyZone.addEventListener('pointerup',     joyEnd);
-    joyZone.addEventListener('pointercancel', joyEnd);
+    const joyEnd = function(e){
+      if (e && joyId !== null && e.pointerId != null && e.pointerId !== joyId) return;
+      joyReset();
+    };
+    joyZone.addEventListener('pointerup',          joyEnd);
+    joyZone.addEventListener('pointercancel',      joyEnd);
+    joyZone.addEventListener('lostpointercapture', joyEnd);
+    window.addEventListener('blur', joyReset);
+    document.addEventListener('visibilitychange', function(){ if (document.hidden) joyReset(); });
 
     // touch look
     const lookZone = $('touch-look');

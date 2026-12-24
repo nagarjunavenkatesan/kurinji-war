@@ -39,27 +39,30 @@
     const sp = this.arTagMode ? { x: 0, z: 0, yaw: 0 } : S.SPAWN_POINTS[((selfIdx < 0 ? 0 : selfIdx) % S.SPAWN_POINTS.length)];
     this.respawnLocal(sp);
 
-    const foes = this.lineup.filter(function (pl) { return pl && pl.id !== this.selfId; }, this);
     const tags = (S.assignOpticalTags ? S.assignOpticalTags(this.lineup) : {});
-    for (let i = 0; i < foes.length; i++) {
-      const pl = foes[i];
+    let foeIdx = 0;
+    for (let i = 0; i < this.lineup.length; i++) {
+      const pl = this.lineup[i];
+      if (!pl || pl.id === this.selfId) continue;
       let osp;
       if (this.arTagMode) {
         // Place opponents on a close, realistic AR combat ring around the camera (6m)
-        // so you can aim and shoot them over the live rear camera JUST LIKE Virtual mode!
-        // With 2 players, your opponent stands directly ahead (angle=0 -> (0, -5.5)).
-        const radius = foes.length === 1 ? 5.5 : 6.5;
-        const ang = (i / Math.max(1, foes.length)) * Math.PI * 2;
+        const radius = this.lineup.length <= 2 ? 5.5 : 6.5;
+        const foeTotal = Math.max(1, this.lineup.length - 1);
+        const ang = (foeIdx / foeTotal) * Math.PI * 2;
         const ox = Math.sin(ang) * radius;
         const oz = -Math.cos(ang) * radius;
         osp = { x: ox, z: oz, yaw: S.lookYaw(-ox, -oz) };
+        foeIdx++;
       } else {
+        // CRITICAL FIX: use player's OWN deterministic lineup index `i` (never `foeIdx`!)
+        // so friend #2 spawns at SPAWN_POINTS[1] on BOTH phones instead of on top of you!
         osp = S.SPAWN_POINTS[i % S.SPAWN_POINTS.length];
       }
       const tag = tags[pl.id];
       const displayName = (this.arTagMode && tag) ? (tag.code + ' ' + pl.name) : pl.name;
       const av = this._makeAvatar({ id: pl.id, name: displayName, color: pl.color, weapon: pl.weapon, isBot: false }, osp, this.time);
-      av.hp = 100; av.alive = true;
+      av.hp = 100; av.alive = true; av._hpSeq = 0; av._gotFirstPose = false;
       av._arRingPos = this.arTagMode ? { x: osp.x, z: osp.z, yaw: osp.yaw } : null;
       AV.refreshNameplate(av, true);
     }
@@ -111,13 +114,15 @@
     if (!av || av.isBot || !pose) return;
     if (this.arTagMode && av._arRingPos) {
       // Keep opponent anchored on the close 6m AR combat ring (no 53m teleport off-screen!)
-      // while live HP, alive state, weapon, and facing update instantaneously.
       av.tx = av._arRingPos.x; av.tz = av._arRingPos.z;
       av.tyaw = pose.yaw; av.tpitch = pose.pitch;
     } else {
       av.tx = pose.x; av.tz = pose.z; av.tyaw = pose.yaw; av.tpitch = pose.pitch;
-      if (Math.abs(av.x - pose.x) > 8 || Math.abs(av.z - pose.z) > 8) {
+      // Snap cleanly on big jumps (> 4m) instead of auto-walking across the map!
+      if (!av._gotFirstPose || Math.abs(av.x - pose.x) > 4 || Math.abs(av.z - pose.z) > 4) {
+        av._gotFirstPose = true;
         av.x = av.tx; av.z = av.tz; av._px = av.x; av._pz = av.z;
+        av.yaw = av.tyaw;
       }
     }
     if (pose.n) {
@@ -125,11 +130,17 @@
       if (nm && nm !== av.name) av.name = nm;
     }
     if (pose.w && pose.w !== av.weapon && S.WEAPON_MAP[pose.w]) AV.setAvatarWeapon(av, pose.w);
-    av.hp = pose.hp;
-    if (pose.a) {
-      if (!av.alive) this._reviveAvatar(av, this.time);
-    } else if (av.alive) {
-      this._killAvatarRemote(av, this.time);
+    // MONOTONIC HP GUARD: ignore stale pose packets whose hpSeq is older than last confirmed hit_ack!
+    const hasSeq = pose.seq != null && isFinite(Number(pose.seq)) && Number(pose.seq) >= 0;
+    const incomingSeq = hasSeq ? Math.floor(Number(pose.seq)) : 0;
+    if (hasSeq ? (incomingSeq >= (av._hpSeq || 0)) : ((av._hpSeq || 0) === 0)) {
+      if (hasSeq) av._hpSeq = incomingSeq;
+      av.hp = pose.hp;
+      if (pose.a) {
+        if (!av.alive) this._reviveAvatar(av, this.time);
+      } else if (av.alive) {
+        this._killAvatarRemote(av, this.time);
+      }
     }
     AV.refreshNameplate(av);
   };
@@ -137,8 +148,9 @@
   E.remoteRespawn = function (id) {
     const av = this.avatars.get(id);
     if (!av || av.isBot) return;
+    av.hp = 100;
     if (!av.alive) this._reviveAvatar(av, this.time);
-    AV.refreshNameplate(av);
+    AV.refreshNameplate(av, true);
   };
 
   E.remoteDeath = function (victimId, payload) {
@@ -200,33 +212,50 @@
     const self = this;
     this.avatars.forEach(function (av) {
       const isRemote = !av.isBot;
+      let spd = 0;
       if (isRemote) {
         const dx = av.tx - av.x, dz = av.tz - av.z;
-        if (dx * dx + dz * dz > 64) {
+        const dist2 = dx * dx + dz * dz;
+        if (dist2 > 16) {
           av.x = av.tx; av.z = av.tz; av.yaw = av.tyaw;
-        } else {
+        } else if (dist2 > 0.0025) { // deadzone (5 cm) stops idle micro-drift & fake walking!
           const k = 1 - Math.exp(-13 * dt);
           av.x += dx * k; av.z += dz * k;
-          av.yaw = dampAngle(av.yaw, av.tyaw, 13, dt);
+        } else {
+          av.x = av.tx; av.z = av.tz;
         }
+        av.yaw = dampAngle(av.yaw, av.tyaw, 13, dt);
         av.pitch = damp(av.pitch, av.tpitch, 12, dt);
       }
       const movedX = av.x - av._px, movedZ = av.z - av._pz;
-      const spd = Math.hypot(movedX, movedZ) / Math.max(0.001, dt);
+      spd = Math.hypot(movedX, movedZ) / Math.max(0.001, dt);
       av._px = av.x; av._pz = av.z;
-      const moving = av.alive && spd > 0.5 ? 1 : 0;
-      av.moving = damp(av.moving, moving, 10, dt);
-      av.movePhase += dt * (3.2 + Math.min(spd, 8) * 1.5) * (av.moving > 0.05 ? 1 : 0.15);
+      const isMoving = av.alive && spd > 0.35;
+      av.moving = damp(av.moving, isMoving ? 1 : 0, 14, dt);
+      if (isMoving) {
+        av.movePhase += dt * (3.2 + Math.min(spd, 8) * 1.5);
+      } else if (av.moving < 0.05) {
+        av.moving = 0;
+        av.movePhase = 0;
+      }
 
       av.root.position.set(av.x, 0, av.z);
       av.root.rotation.y = av.yaw;
       if (av.alive) {
         av.body.rotation.x = damp(av.body.rotation.x, 0, 15, dt);
-        const sw = Math.sin(av.movePhase) * 0.55 * av.moving;
-        av.legL.rotation.x = sw; av.legR.rotation.x = -sw;
-        av.armL.rotation.x = -0.45 - sw * 0.35;
-        av.armR.rotation.x = damp(av.armR.rotation.x, sw * 0.12 - av.pitch * 0.35, 12, dt);
-        av.body.position.y = Math.abs(Math.sin(av.movePhase)) * 0.035 * av.moving;
+        if (av.moving > 0.02) {
+          const sw = Math.sin(av.movePhase) * 0.55 * av.moving;
+          av.legL.rotation.x = sw; av.legR.rotation.x = -sw;
+          av.armL.rotation.x = -0.45 - sw * 0.35;
+          av.armR.rotation.x = damp(av.armR.rotation.x, sw * 0.12 - av.pitch * 0.35, 12, dt);
+          av.body.position.y = Math.abs(Math.sin(av.movePhase)) * 0.035 * av.moving;
+        } else {
+          // Stand completely still when remote friend isn't pressing movement!
+          av.legL.rotation.x = 0; av.legR.rotation.x = 0;
+          av.armL.rotation.x = -0.35;
+          av.armR.rotation.x = damp(av.armR.rotation.x, -av.pitch * 0.35, 12, dt);
+          av.body.position.y = 0;
+        }
         av.head.rotation.x = clamp(-av.pitch * 0.45, -0.5, 0.5);
       } else {
         const k = clamp((now - av.deadT) / 340, 0, 1);
@@ -238,7 +267,6 @@
       if (av.flash) av.flash.visible = av.alive && now < av.flashUntil;
       const cd = Math.hypot(av.x - self.player.x, av.z - self.player.z);
       av.nameSprite.visible = av.alive && cd < 54;
-      av.root.updateMatrixWorld(true);
     });
   };
 })(typeof self !== 'undefined' ? self : window);

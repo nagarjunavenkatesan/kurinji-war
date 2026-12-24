@@ -1053,6 +1053,7 @@
         e: 'p', s: from, x: Number(p.x), z: Number(p.z),
         yaw: isFiniteNum(p.yaw) ? Number(p.yaw) : 0, pitch: isFiniteNum(p.pitch) ? S.clamp(Number(p.pitch), -1.5, 1.5) : 0,
         hp: S.clamp(Math.round(Number(p.hp) || 0), 0, 100), a: p.a ? 1 : 0, w: w,
+        seq: (p.seq != null && isFiniteNum(Number(p.seq)) && Number(p.seq) >= 0) ? Math.floor(Number(p.seq)) : undefined,
         k: Math.max(0, Math.round(Number(p.k) || 0)), d: Math.max(0, Math.round(Number(p.d) || 0)),
         n: S.sanitizeName(p.n), c: validColor(p.c) ? p.c : '#ffb347'
       };
@@ -1069,6 +1070,7 @@
         e: 'p', m: this.mc, s: this.selfId,
         x: S.round3(pose.x), z: S.round3(pose.z), yaw: S.round3(pose.yaw), pitch: S.round3(pose.pitch || 0),
         hp: Math.max(0, Math.round(pose.hp)), a: pose.alive ? 1 : 0, w: pose.weapon,
+        seq: Math.max(0, pose.seq | 0),
         k: pose.kills | 0, d: pose.deaths | 0, n: pose.name, c: pose.color
       });
     }
@@ -1151,6 +1153,7 @@
         victim: this.selfId,
         dmg: Math.max(0, Math.min(100, Math.round(Number(ack.dmg) || 0))),
         hp: Math.max(0, Math.min(100, Math.round(Number(ack.hp) || 0))),
+        seq: Math.max(0, ack.seq | 0),
         killed: ack.killed ? 1 : 0,
         head: ack.head ? 1 : 0,
         w: wid

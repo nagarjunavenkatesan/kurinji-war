@@ -274,7 +274,7 @@
     this.running = false;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = null;
-    this.fireHeld = false; this.firePressed = false; this.ads = false; this.moveInput.x = 0; this.moveInput.y = 0;
+    this.fireHeld = false; this.firePressed = false; this.ads = false; this.moveInput.x = 0; this.moveInput.y = 0; this.touchSprint = false;
   };
 
   // ------------------------------------------------------------------ input
@@ -855,7 +855,8 @@
     p.hp = 0;
     this.deathStart = this.time;
     this.fireHeld = false; this.firePressed = false; this.ads = false; this.reloading = false; this.pendingWeapon = null;
-    this.moveInput.x = 0; this.moveInput.y = 0;
+    this.moveInput.x = 0; this.moveInput.y = 0; this.touchSprint = false;
+    this.vx = 0; this.vz = 0;
     this.adjustDeadCamYaw();
     // Note: death sound is played by app.js onLocalDamage to avoid double-play.
   };
@@ -872,6 +873,7 @@
     this.reloading = false; this.pendingWeapon = null; this._swapped = false;
     this.recoilPitch = 0; this.recoilYaw = 0; this.bloom = 0; this.kick = 0; this.hurtFlash = 0; this.adsT = 0; this.ads = false;
     this.vx = 0; this.vz = 0; this.moveAmt = 0; this.bobY = 0; this.deathStart = 0;
+    this.moveInput.x = 0; this.moveInput.y = 0; this.touchSprint = false;
     this._showGun(this.weapon, true);
     if (this.sound) this.sound.spawn();
     if (this.scene) this._spawnLocalSpawnFx(sp.x, sp.z);
