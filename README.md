@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 ![Kurinji War Hero Banner](images/banner.jpg)
 
@@ -43,8 +43,8 @@ The iPhone app is a **1:1 clone** of the Android UI, UX, sculpted 3D guns, 3D Ar
 - **Direct IPA Download Link:** https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.ipa
 - **Raw Mirror Link:** https://raw.githubusercontent.com/nagarjunavenkatesan/kurinji-war/main/Kurinji-War.ipa
 - **GitHub Release Mirror:** https://github.com/nagarjunavenkatesan/kurinji-war/releases/latest/download/Kurinji-War.ipa
-- **File:** `Kurinji-War.ipa` · **Size:** `1.48 MB` (`1,555,616` bytes) · **Unsigned iOS App** · **iOS 15.0+**
-- **SHA-256:** `40079124ba6243bce62d3319f57c52c1192f8b0452d5062f31d88e5193089acf`
+- **File:** `Kurinji-War.ipa` · **Size:** `1.48 MB` (`1,557,022` bytes) · **Unsigned iOS App** · **iOS 15.0+**
+- **SHA-256:** `bec94c422a1ca9c848933130a2f9db76922dc49c69d56d4741bfac4e0c5b9891`
 
 #### Install on iPhone
 1. Tap the **[Direct Download iPhone IPA](https://github.com/nagarjunavenkatesan/kurinji-war/raw/main/Kurinji-War.ipa)** link above to download `Kurinji-War.ipa`.
